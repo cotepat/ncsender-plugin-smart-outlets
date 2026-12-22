@@ -526,6 +526,7 @@
     el.className = 'stepbox' + (done ? ' done' : '');
     markup(el, html);
   }
+  // No type="email" or "number": those hide the cursor's place, and an on-screen keyboard then writes backwards.
   // Each step is drawn again only when it changes, so what is being typed in another one stays.
   function drawSetup() {
     var meross = mine(), signed = st.signedIn, n = 1;
@@ -538,7 +539,7 @@
     if (meross) box($('s2'), ++n, signed, 'Sign in to Meross',
       (signed ? '<div class="bar"><span>Signed in' + (st.account ? ' as ' + esc(st.account) : '') + '</span><button type="button" class="text" data-again>' + (root._again ? 'Cancel' : 'Sign in again') + '</button></div>' : '') +
       (!signed || root._again ? '<p class="dim">Meross plugs obey only with a key from your Meross account. Sign in once to get it; after that they are switched over your own network. Your password isn’t kept.</p>' +
-      '<form class="form" id="mso-login"><label class="field">Meross email<input name="email" type="email" autocomplete="username" required></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>' +
+      '<form class="form" id="mso-login"><label class="field">Meross email<input name="email" inputmode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>' +
       '<button type="submit" class="btn go">Sign in</button></form>' : '') + '<p id="mso-loginsay" role="status"></p>');
     drawHubs(function () { return ++n; });
     var at = {};

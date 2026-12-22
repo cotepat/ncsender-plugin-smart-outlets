@@ -524,3 +524,7 @@ test('Refoss: signed with an empty key, with or without a Meross account', () =>
     w.load(one({ kind: 'refoss', id: UUID, ip: IP }, { ch: 0 })); w.line('M8'); assert.equal(w.plug.state[0], 1);
   }
 });
+
+test('the window has no field that hides the cursor’s place from an on-screen keyboard', () => {
+  assert.doesNotMatch(readFileSync(new URL('../config.html', import.meta.url), 'utf8'), /<input[^>]*type="(email|number)"/);
+});

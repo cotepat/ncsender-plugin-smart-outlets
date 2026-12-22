@@ -1,6 +1,6 @@
 {
   "name": "ncsender-plugin-smart-outlets",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Switches smart plugs from ncSender over the local network: Shelly, Tasmota, Meross, Philips Hue, WeMo, HomeWizard, Refoss, Home Assistant and web addresses",
   "scripts": {
     "build": "bash .scripts/package.sh",
