@@ -103,8 +103,8 @@
   #mso .icons button svg { width: 28px; height: 28px; }
   #mso .icons button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
   #mso .icons button[aria-checked="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 15%, transparent); }
-  #mso .icons .s { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  #mso .icons .f { fill: currentColor; } #mso .icons .soft { fill: currentColor; opacity: .18; } #mso .icons .go { display: none; }
+  #mso .icons .s, #mso .who .s { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  #mso .icons .f, #mso .who .f { fill: currentColor; } #mso .icons .soft, #mso .who .soft { fill: currentColor; opacity: .18; } #mso .icons .go, #mso .who .go { display: none; }
 
   /* a job, and what this outlet does in it */
   #mso .job { background: var(--deep); border-radius: 14px; padding: 14px 16px 12px; margin-bottom: 18px; }
@@ -115,6 +115,18 @@
   #mso .rail span { position: absolute; top: 5px; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 26%, transparent); transition: left .35s var(--ease), width .35s var(--ease); }
   #mso .rail.out span { top: 2px; height: 18px; border-radius: 6px; background: var(--on); }
   #mso .rail.out span.tail { background: repeating-linear-gradient(115deg, var(--on) 0 4px, color-mix(in srgb, var(--on) 45%, transparent) 4px 8px); border-radius: 0 6px 6px 0; }
+  #mso .all { position: relative; display: grid; gap: 2px; margin-top: 10px; font-size: 12.5px; color: var(--dim); }
+  #mso .all > div, #mso .all > button { display: grid; grid-template-columns: 148px 1fr; align-items: center; gap: 12px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; }
+  #mso .all > button { cursor: pointer; }
+  #mso .all > button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  #mso .all > button.sel { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+  #mso .all .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #mso .all .who svg { width: 20px; height: 20px; flex: none; }
+  #mso .all .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #mso .all .rail u { position: absolute; top: -7px; bottom: -7px; width: 1px; background: var(--line); }
+  #mso .all .rail em { position: absolute; left: 50%; top: 2px; padding: 0 8px; transform: translateX(-50%); font-style: normal; background: var(--card); }
+  #mso .all .marks.two { height: 34px; }
+  #mso .all .marks.two b.low { top: 16px; }
   #mso .marks { position: relative; height: 18px; font-size: 12px; }
   #mso .marks b { position: absolute; transform: translateX(-50%); font-weight: 600; white-space: nowrap; }
 
@@ -197,6 +209,7 @@
 </div>
 <div id="mso-main" hidden>
   <div class="cards" id="mso-cards"></div>
+  <div class="panel" id="mso-compare" hidden></div>
   <div class="panel" id="mso-panel"></div>
 </div>
 <div id="mso-setup" class="setup" hidden><section id="mso-s1"></section><section id="mso-s2"></section><section id="mso-s3"></section><p class="credit">Smart Outlets, by Kilroy</p></div>
@@ -307,22 +320,55 @@
     if (o.end) s.push('Goes ' + o.end + ' when a job ends' + (o.end === 'off' ? wait : '') + '.');
     return s.length ? s.join(' ') : 'No rules yet, so only you switch it. Pick what it should follow below.';
   }
-  function timeline(o) {
-    var ev = [[10, 'on'], [40, 'pause'], [56, 'resume'], [82, 'off'], [92, 'end']], tail = o.delay ? 5 : 0, on = false, from = 0, offAt = null, out = [];
-    function close(at, run) { out.push([from, at, run]); on = false; offAt = null; }
+  function bar(a, b, c) { return '<span class="' + (c || '') + '" style="left:' + a + '%;width:' + (b - a) + '%"></span>'; }
+  function mark(at, t, c) { return '<b class="' + (c || '') + '" style="left:' + at + '%">' + esc(t) + '</b>'; }
+  // When an outlet is on along a job. ev: [[where in %, what the outlet does there: 'on', 'off' or '']], in order.
+  function runs(o, ev, gap) {
+    var tail = o.delay ? gap : 0, on = false, from = 0, offAt = null, out = '';
+    function close(at, run) { out += bar(from, at - run) + (run ? bar(at - run, at, 'tail') : ''); on = false; offAt = null; }
     if (o.auto) ev.forEach(function (e) {
       if (offAt !== null && e[0] >= offAt) close(offAt, tail);
-      var want = e[1] === 'on' ? (o.on.length ? 'on' : '') : e[1] === 'off' ? (o.off.length ? 'off' : '') : o[e[1]];
-      if (want === 'on') { offAt = null; if (!on) { on = true; from = e[0]; } }
-      if (want === 'off' && on && offAt === null) { offAt = e[0] + tail; if (!tail) close(e[0], 0); }
+      if (e[1] === 'on') { offAt = null; if (!on) { on = true; from = e[0]; } }
+      if (e[1] === 'off' && on && offAt === null) { offAt = e[0] + tail; if (!tail) close(e[0], 0); }
     });
-    if (on) close(offAt === null ? 100 : offAt, offAt === null ? 0 : tail);
-    function bar(a, b, c) { return '<span class="' + (c || '') + '" style="left:' + a + '%;width:' + (b - a) + '%"></span>'; }
-    var bars = out.map(function (x) { return bar(x[0], x[1] - x[2]) + (x[2] ? bar(x[1] - x[2], x[1], 'tail') : ''); }).join('');
-    function mark(at, t, c) { return '<b class="' + (c || '') + '" style="left:' + at + '%">' + esc(t) + '</b>'; }
+    if (on) close(offAt === null ? 100 : Math.min(offAt, 100), offAt === null ? 0 : tail);
+    return out;
+  }
+  function timeline(o) {
     return '<div class="track"><span>A job</span><div class="rail"><i></i>' + bar(10, 40) + bar(56, 82) + '</div>' +
-      '<span>This outlet</span><div class="rail out"><i></i>' + bars + '</div>' +
+      '<span>This outlet</span><div class="rail out"><i></i>' + runs(o, [[10, o.on.length ? 'on' : ''], [40, o.pause], [56, o.resume], [82, o.off.length ? 'off' : ''], [92, o.end]], 5) + '</div>' +
       '<span></span><div class="marks">' + mark(10, o.on[0] || 'Start', 'mono') + mark(40, 'Pause') + mark(56, 'Resume') + mark(82, o.off[0] || 'Stop', 'mono') + mark(92, 'End', 'opt') + '</div></div>';
+  }
+  function does(o, code) { return o.on.indexOf(code) >= 0 ? 'on' : o.off.indexOf(code) >= 0 ? 'off' : ''; }
+  // One job for every outlet: the usual codes, plus the ones they add. M4 stands with M3 unless an outlet tells them apart.
+  function compare(all) {
+    var ons = ['M3', 'M7', 'M8'], offs = ['M9', 'M5'];
+    function add(way, to) {
+      all.forEach(function (x) { x.o[way].forEach(function (c) {
+        if (ons.indexOf(c) >= 0 || offs.indexOf(c) >= 0) return;
+        if (c === 'M4' && all.every(function (y) { return does(y.o, 'M3') === does(y.o, 'M4'); })) return;
+        if (to === offs) offs.splice(offs.length - 1, 0, c); else ons.push(c);
+      }); });
+    }
+    add('on', ons); add('off', offs);
+    var steps = [], at = 0;
+    function put(name, gap, what) { at += steps.length ? gap : 0; steps.push({ at: at, name: name, what: what }); }
+    ons.forEach(function (c) { put(c, 1); });
+    put('Pause', 2, 'pause'); put('Resume', 1.6, 'resume');
+    offs.forEach(function (c, i) { put(c, i ? 1 : 2); });
+    put('End', 1, 'end');
+    var unit = 90 / at, two = unit < 7.5;
+    steps.forEach(function (s) { s.at = 4 + s.at * unit; });
+    function where(name) { return steps.filter(function (s) { return s.name === name; })[0].at; }
+    var lines = steps.map(function (s) { return '<u style="left:' + s.at + '%"></u>'; }).join('');
+    return '<h3>All outlets during a job</h3><div class="all"><div><span></span><div class="marks' + (two ? ' two' : '') + '">' +
+      steps.map(function (s, i) { return mark(s.at, s.name, (s.what ? '' : 'mono') + (two && i % 2 ? ' low' : '')); }).join('') + '</div></div>' +
+      '<div><span>The job</span><div class="rail">' + lines + '<i></i>' + bar(where('M3'), where('Pause')) + bar(where('Resume'), where('M5')) + '</div></div>' +
+      all.map(function (x) {
+        var o = x.o, bars = runs(o, steps.map(function (s) { return [s.at, s.what ? o[s.what] : does(o, s.name)]; }), Math.min(4, unit * .6));
+        return '<button type="button" data-sel="' + x.id + '" title="' + esc(sentence(o)) + '" aria-label="' + esc(o.name + '. ' + sentence(o)) + '"><div class="who">' + art(o.icon) + '<span>' + esc(o.name) + '</span></div>' +
+          '<div class="rail out">' + lines + '<i></i>' + (bars || '<em>' + (o.auto && (o.off.length || o.pause || o.resume || o.end) ? 'Only goes off' : 'Only by hand') + '</em>') + '</div></button>';
+      }).join('') + '</div>';
   }
 
   /* ---------- main view ---------- */
@@ -340,8 +386,11 @@
         '<div class="art">' + art(o.icon) + '</div><div style="min-width:0"><div class="name">' + name + '</div><div class="state"></div><div class="chips">' + c + '</div></div>' +
         '<button type="button" class="sw big" role="switch" aria-checked="false" aria-label="' + name + '" data-flip="' + x.id + '"></button></div>';
     }).join('');
+    drawCompare();
     drawLive();
   }
+  function many() { return used().length > 1; }
+  function drawCompare() { $('compare').hidden = !many(); if (many()) markup($('compare'), compare(used())); }
 
   function drawPanel() {
     var x = picked();
@@ -365,7 +414,7 @@
       '<div class="icons" role="radiogroup" aria-label="Picture">' + Object.keys(ART).map(function (k) {
         return '<button type="button" role="radio" data-icon="' + k + '" aria-checked="' + (o.icon === k) + '" aria-label="' + ART[k][0] + '" title="' + ART[k][0] + '">' + art(k) + '</button>';
       }).join('') + '</div></div>' +
-      '<div class="job"><p class="say" id="mso-say"></p><div id="mso-line"></div></div>' +
+      '<div class="job"><p class="say" id="mso-say"' + (many() ? ' style="margin:0"' : '') + '></p>' + (many() ? '' : '<div id="mso-line"></div>') + '</div>' +
       '<div class="cols"><div class="col"><div class="row"><h3>Switch automatically</h3><button type="button" class="sw" role="switch" data-auto aria-checked="' + o.auto + '" aria-label="Switch automatically"></button></div>' +
       '<div class="col ' + (o.auto ? '' : 'muted') + '"' + (o.auto ? '' : ' inert') + '><div class="field"><span>Follows</span>' + seg('preset', preset(o), PRESETS.map(function (p) { return [p[0], p[1]]; }).concat([['own', 'My own']])) + '</div>' +
       codeBox('on', 'Goes on with') + codeBox('off', 'Goes off with') +
@@ -379,6 +428,7 @@
   function drawRules() { var x = picked(); if (x && $('say')) { text($('say'), sentence(x.o)); markup($('line'), timeline(x.o)); } }
 
   function drawLive() {
+    root.querySelectorAll('.all [data-sel]').forEach(function (b) { b.classList.toggle('sel', b.getAttribute('data-sel') === sel); });
     if (!st) return;
     used().forEach(function (x) {
       var card = root.querySelector('[data-card="' + x.id + '"]'), l = live(x.id);

@@ -14,6 +14,7 @@ a compressor, a light, a vacuum table. No IoT relay needed.
 - **Keeps running afterwards**, up to 10 minutes, to clear the last of the dust.
 - **Reacts to a job**: choose what each outlet does when a job pauses, resumes or ends. A stopped job
   counts as ended.
+- **Compares your outlets** on one timeline of a job, so you see at a glance when each one runs.
 - **Shows what each outlet is really doing**, and what last switched it.
 - **Stays at home.** Plugs are switched over your own network, without a cloud.
 
