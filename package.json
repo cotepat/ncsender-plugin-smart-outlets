@@ -1,0 +1,13 @@
+{
+  "name": "ncsender-plugin-smart-outlets",
+  "version": "1.0.0",
+  "description": "Switches smart plugs from ncSender over the local network: Shelly, Tasmota, Meross and web addresses",
+  "scripts": {
+    "build": "bash .scripts/package.sh",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "author": "cotepat",
+  "license": "MIT",
+  "private": true,
+  "repository": { "type": "git", "url": "https://github.com/cotepat/ncsender-plugin-smart-outlets" }
+}

@@ -1,0 +1,728 @@
+<div id="mso">
+<style>
+  #mso { --on: var(--color-accent, #1abc9c); --ink: var(--color-text-primary, #e6ecf2); --dim: var(--color-text-secondary, #93a2b4);
+    --card: var(--color-surface-muted, #202a38); --page: var(--color-surface, #1a222e); --deep: var(--color-bg, #111720);
+    --line: color-mix(in srgb, var(--ink) 11%, transparent); --bad: #ef5b5b; --warn: #f0a63a;
+    --ease: cubic-bezier(.2,.8,.2,1);
+    width: min(1040px, calc(100vw - 40px)); box-sizing: border-box; padding: 20px 24px 0; color: var(--ink);
+    font-family: var(--font-family, Inter, system-ui, sans-serif); font-size: 14px; line-height: 1.45; container: mso / inline-size; }
+  body.theme-light #mso { --bad: #c93434; --warn: #a86400; --on: #12977d; }
+  #mso *, #mso *::before { box-sizing: border-box; }
+  #mso [hidden] { display: none !important; }
+  #mso p, #mso h2, #mso h3 { margin: 0; }
+  #mso h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+  #mso h3 { font-size: 13px; font-weight: 650; }
+  #mso .dim { color: var(--dim); }
+  #mso .small { font-size: 12.5px; }
+
+  /* controls */
+  #mso button { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; margin: 0; border-radius: 10px;
+    cursor: pointer; opacity: 1; min-height: 0; min-width: 0; transition: background .15s, border-color .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+  #mso button:disabled { opacity: .45; cursor: default; }
+  #mso :is(button, input):focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+  #mso .btn { min-height: 42px; padding: 0 16px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  #mso .btn:hover:enabled { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+  #mso .btn.go { background: var(--on); border-color: transparent; color: #fff; }
+  body:not(.theme-light) #mso .btn.go { color: #06231c; }
+  #mso .btn.go:hover:enabled { background: color-mix(in srgb, var(--on) 88%, white); }
+  #mso .text { color: var(--dim); padding: 8px; }
+  #mso .text:hover { color: var(--ink); }
+  #mso input { font: inherit; color: var(--ink); background: var(--deep); border: 1px solid var(--line); border-radius: 10px; min-height: 42px;
+    padding: 0 12px; width: 100%; margin: 0; }
+  #mso input::placeholder { color: color-mix(in srgb, var(--dim) 75%, transparent); }
+  #mso .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  #mso .field { display: grid; gap: 6px; font-weight: 600; font-size: 13px; }
+
+  #mso .sw { flex: none; position: relative; width: 52px; height: 30px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 20%, transparent); }
+  #mso .sw::before { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px #0006; transition: transform .25s var(--ease); }
+  #mso .sw[aria-checked="true"] { background: var(--on); }
+  #mso .sw[aria-checked="true"]::before { transform: translateX(22px); }
+  #mso .sw.big { width: 76px; height: 44px; }
+  #mso .sw.big::before { width: 36px; height: 36px; left: 4px; top: 4px; }
+  #mso .sw.big[aria-checked="true"]::before { transform: translateX(32px); }
+  #mso .sw.wait { animation: mso-wait .9s ease-in-out infinite; }
+  @keyframes mso-wait { 50% { opacity: .5; } }
+
+  #mso .seg { display: flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--deep); border: 1px solid var(--line); }
+  #mso .seg button { flex: 1; min-height: 36px; padding: 0 12px; border-radius: 8px; color: var(--dim); font-size: 13px; white-space: nowrap; }
+  #mso .seg button:hover { color: var(--ink); }
+  #mso .seg button[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 15%, var(--card)); color: var(--ink); }
+
+  /* top line */
+  #mso .top { display: flex; align-items: center; gap: 12px; min-height: 42px; margin-bottom: 14px; }
+  #mso .top .grow { flex: 1; min-width: 0; }
+  #mso .link { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--dim); }
+  #mso .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+  #mso .dot.ok { background: var(--on); box-shadow: 0 0 0 4px color-mix(in srgb, var(--on) 20%, transparent); }
+  #mso .dot.bad { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 20%, transparent); }
+
+  /* outlets */
+  #mso .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; }
+  #mso .card { position: relative; display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 16px; padding: 16px 18px 16px 16px;
+    border-radius: 18px; background: var(--card); border: 1.5px solid transparent; overflow: hidden; transition: border-color .2s, background .4s; }
+  #mso .card.sel { border-color: color-mix(in srgb, var(--ink) 34%, transparent); }
+  #mso .card.on { background: linear-gradient(100deg, color-mix(in srgb, var(--on) 26%, var(--card)), var(--card) 72%); }
+  #mso .card .pick { position: absolute; inset: 0; border-radius: 18px; }
+  #mso .card .pick:focus-visible { outline-offset: -4px; }
+  #mso .card .sw { z-index: 1; }
+  #mso .art { width: 92px; height: 92px; border-radius: 14px; background: var(--deep); color: var(--dim); display: grid; place-items: center; transition: color .3s, box-shadow .4s; }
+  #mso .art svg { width: 68px; height: 68px; overflow: visible; }
+  #mso .card.on .art { color: var(--on); box-shadow: inset 0 0 26px color-mix(in srgb, var(--on) 24%, transparent); }
+  #mso .card .name { font-size: 17px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #mso .card .state { font-size: 13px; color: var(--dim); min-height: 19px; }
+  #mso .card.on .state b { color: var(--on); }
+  #mso .card .state b { color: var(--ink); font-weight: 650; }
+  #mso .card.fault .state { color: var(--bad); }
+  #mso .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  #mso .chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 7px; font-size: 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--dim); }
+  #mso .chip.up { color: var(--on); background: color-mix(in srgb, var(--on) 15%, transparent); }
+
+  /* pictures: still when off, at work when on */
+  #mso .art .s { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #mso .art .f { fill: currentColor; }
+  #mso .art .soft { fill: currentColor; opacity: .16; }
+  #mso .art .spin { transform-origin: 32px 32px; }
+  #mso .art .go { opacity: 0; }
+  #mso .card.on .spin { animation: mso-spin 1.1s linear infinite; }
+  #mso .card.on .go { animation: mso-flow 1.2s linear infinite; animation-delay: var(--d, 0s); }
+  #mso .card.on .glow { animation: mso-glow 2.4s ease-in-out infinite; }
+  #mso .card.on .shake { animation: mso-shake .16s linear infinite; }
+  @keyframes mso-spin { to { transform: rotate(360deg); } }
+  @keyframes mso-flow { 0% { opacity: 0; transform: translate(0,0); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x, 0), var(--y, 0)); } }
+  @keyframes mso-glow { 50% { opacity: .45; } }
+  @keyframes mso-shake { 50% { transform: translateY(.7px); } }
+
+  /* one outlet's rules */
+  #mso .panel { margin-top: 14px; border-radius: 18px; background: var(--card); padding: 20px; }
+  #mso .phead { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+  #mso .phead .grow { flex: 1; min-width: 180px; }
+  #mso .icons { display: flex; gap: 4px; flex-wrap: wrap; }
+  #mso .icons button { width: 42px; height: 42px; display: grid; place-items: center; color: var(--dim); border: 1px solid transparent; }
+  #mso .icons button svg { width: 28px; height: 28px; }
+  #mso .icons button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  #mso .icons button[aria-checked="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 15%, transparent); }
+  #mso .icons .s { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  #mso .icons .f { fill: currentColor; } #mso .icons .soft { fill: currentColor; opacity: .18; } #mso .icons .go { display: none; }
+
+  /* a job, and what this outlet does in it */
+  #mso .job { background: var(--deep); border-radius: 14px; padding: 14px 16px 12px; margin-bottom: 18px; }
+  #mso .job .say { font-size: 14px; margin-bottom: 14px; text-wrap: pretty; }
+  #mso .track { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 12px; font-size: 12.5px; color: var(--dim); }
+  #mso .rail { position: relative; height: 22px; }
+  #mso .rail i { position: absolute; top: 50%; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--line); }
+  #mso .rail span { position: absolute; top: 5px; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 26%, transparent); transition: left .35s var(--ease), width .35s var(--ease); }
+  #mso .rail.out span { top: 2px; height: 18px; border-radius: 6px; background: var(--on); }
+  #mso .rail.out span.tail { background: repeating-linear-gradient(115deg, var(--on) 0 4px, color-mix(in srgb, var(--on) 45%, transparent) 4px 8px); border-radius: 0 6px 6px 0; }
+  #mso .marks { position: relative; height: 18px; font-size: 12px; }
+  #mso .marks b { position: absolute; transform: translateX(-50%); font-weight: 600; white-space: nowrap; }
+
+  #mso .cols { display: grid; grid-template-columns: 1.1fr 1.1fr .9fr; gap: 28px; }
+  #mso .col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  #mso .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; }
+  #mso .row > :first-child { min-width: 0; }
+  #mso .row .seg { flex: none; }
+  #mso .row .seg button { flex: none; min-width: 46px; padding: 0 10px; }
+  #mso .codes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 44px; padding: 5px; border-radius: 10px; background: var(--deep); border: 1px solid var(--line); }
+  #mso .codes:focus-within { border-color: var(--on); }
+  #mso .codes button { height: 32px; padding: 0 6px 0 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
+    background: color-mix(in srgb, var(--on) 18%, transparent); }
+  #mso .codes.offs button { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+  #mso .codes button::after { content: '×'; font-size: 16px; line-height: 1; color: var(--dim); }
+  #mso .codes button:hover::after { color: var(--bad); }
+  #mso .codes input { flex: 1; min-width: 84px; width: 84px; min-height: 32px; border: 0; background: none; padding: 0 6px; outline: none; }
+  #mso .step { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--deep); }
+  #mso .step button { width: 42px; height: 40px; font-size: 18px; color: var(--dim); }
+  #mso .step button:hover { color: var(--ink); }
+  #mso .step output { min-width: 52px; text-align: center; font-weight: 650; }
+  #mso .muted { opacity: .45; pointer-events: none; }
+  #mso .log { display: grid; gap: 0; max-height: 216px; overflow-y: auto; }
+  #mso .log div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  #mso .log div:first-child { border-top: 0; }
+  #mso .log b { color: var(--dim); font-weight: 700; } #mso .log b.up { color: var(--on); } #mso .log .bad { color: var(--bad); }
+
+  /* setting up */
+  #mso .setup { display: grid; gap: 14px; }
+  #mso .stepbox { display: grid; grid-template-columns: 34px 1fr; gap: 16px; padding: 20px; border-radius: 18px; background: var(--card); }
+  #mso .num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--deep); color: var(--dim); }
+  #mso .done > .num { background: color-mix(in srgb, var(--on) 22%, transparent); color: var(--on); }
+  #mso .body { display: grid; gap: 14px; min-width: 0; }
+  #mso .form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+  #mso .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #mso .plug { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+  #mso .plug:first-child { border-top: 0; padding-top: 0; }
+  #mso .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+  #mso .picks button { min-height: 42px; padding: 0 14px 0 10px; display: inline-flex; align-items: center; gap: 9px; border: 1px solid var(--line); color: var(--dim); }
+  #mso .picks button::before { content: ''; width: 18px; height: 18px; border-radius: 6px; border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent); }
+  #mso .picks button[aria-checked="true"] { color: var(--ink); border-color: color-mix(in srgb, var(--on) 60%, transparent); background: color-mix(in srgb, var(--on) 12%, transparent); }
+  #mso .picks button[aria-checked="true"]::before { border-color: var(--on); background: var(--on); box-shadow: inset 0 0 0 3px var(--card); }
+  #mso .plug .who { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  #mso .web { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #mso .web .wide { grid-column: 1 / -1; }
+  #mso .field small { font-weight: 400; color: var(--dim); font-size: 12.5px; }
+
+  /* Kilroy (kilroy-brand, guide/ui-style.md): he looks over a line where there is nothing else to see */
+  #mso .empty { padding-top: 6px; }
+  #mso .wall { display: grid; grid-template-columns: 1fr 60px 1fr; color: var(--dim); }
+  #mso .wall svg { width: 60px; height: 60px; display: block; overflow: visible; }
+  #mso .wall i { height: 4px; margin-top: 37.9px; background: currentColor; }
+  #mso .wall i:first-child { border-radius: 4px 0 0 4px; } #mso .wall i:last-child { border-radius: 0 4px 4px 0; }
+  #mso .empty p { text-align: center; margin-top: 6px; }
+  #mso .pix { width: 16px; height: 16px; flex: none; } #mso .pix rect { fill: var(--on); animation: mso-pix 1s steps(1) infinite; } #mso .pix rect + rect { animation-delay: -.5s; }
+  @keyframes mso-pix { 50% { opacity: .15; } }
+  #mso .credit { text-align: right; color: var(--dim); font-size: 12.5px; padding: 0 4px; }
+  #mso .prog { flex: 1; min-width: 140px; height: 6px; border-radius: 9px; background: var(--deep); overflow: hidden; }
+  #mso .prog i { display: block; height: 100%; width: 0; background: var(--on); transition: width .3s; }
+  #mso .note { padding: 12px 14px; border-radius: 12px; font-size: 13.5px; background: color-mix(in srgb, var(--warn) 13%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); margin-bottom: 14px; }
+  #mso .note.bad { background: color-mix(in srgb, var(--bad) 13%, transparent); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+  #mso .ok { color: var(--on); } #mso .err { color: var(--bad); }
+
+  /* save bar */
+  #mso .foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 16px -24px 0; padding: 12px 24px;
+    min-height: 24px; background: var(--page); border-top: 1px solid transparent; }
+  #mso .foot.dirty { border-color: var(--line); }
+  #mso .foot .grow { flex: 1; }
+
+  @container mso (max-width: 860px) { #mso .cols { grid-template-columns: 1fr 1fr; } #mso .col.last { grid-column: 1 / -1; } }
+  @container mso (max-width: 620px) {
+    #mso .cols, #mso .form, #mso .web { grid-template-columns: 1fr; }
+    #mso .stepbox { grid-template-columns: 1fr; } #mso .marks b.opt { display: none; } }
+  @media (prefers-reduced-motion: reduce) { #mso *, #mso *::before { animation: none !important; transition: none !important; } #mso .card.on .go { opacity: 1; } }
+</style>
+
+<div class="top">
+  <div class="grow"><span class="link" role="status"><span class="dot" id="mso-dot"></span><span id="mso-link">Loading…</span></span></div>
+  <button type="button" class="btn" id="mso-nav" hidden></button>
+</div>
+<div id="mso-main" hidden>
+  <div class="cards" id="mso-cards"></div>
+  <div class="panel" id="mso-panel"></div>
+</div>
+<div id="mso-setup" class="setup" hidden><section id="mso-s1"></section><section id="mso-s2"></section><section id="mso-s3"></section><p class="credit">Smart Outlets, by Kilroy</p></div>
+<div class="foot" id="mso-foot">
+  <span class="grow" id="mso-said" role="status"></span>
+  <button type="button" class="btn" id="mso-discard" hidden>Discard</button>
+  <button type="button" class="btn go" id="mso-save" hidden>Save changes</button>
+</div>
+</div>
+
+<script>
+(function () {
+  var ID = 'com.ncsender.smart-outlets';
+  var root = document.getElementById('mso');
+  var $ = function (id) { return document.getElementById('mso-' + id); };
+  var base = '';
+  try { if (window.ncSender && window.ncSender.getApiBaseUrl) base = window.ncSender.getApiBaseUrl(null) || ''; } catch (e) {}
+  var API = base + '/api/plugins/' + ID;
+
+  var cfg = null, saved = '';       // what is being edited, and as it was last saved
+  var st = null;                    // the background script's last status
+  var view = '', sel = null;
+  var aux = null;                   // ncSender's own list of main-screen switches
+  var network = '', address = '', asked = false;   // the two address boxes; an address was asked about
+  var seen = {}, trouble = {};      // plugs a search brought, as last merged, and why one can't be used yet
+  var signing = false, lost = 0, timer = null;
+  var KIND = { shelly: 'Shelly', tasmota: 'Tasmota', meross: 'Meross', http: 'Web address' };
+  var KILROY = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="412 120 626 626"><g fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" transform="translate(-1.5 0) scale(1.03)"><path stroke-width="15.85" d="M494 455 C494 335 585 238 704 238 C735 238 767 246 795 254 V288 H848 V340 H900 C900 376 914 414 914 455 H891 C891 423 881 387 879 364 H824 V312 H772 V273 C749 266 727 262 704 262 C598 262 517 347 517 455 Z"/><path fill="none" stroke-width="39.85" d="M345 520 H422 M574 520 H660 M748 520 H834 M984 520 H1063"/><ellipse stroke-width="16.35" cx="645" cy="420" rx="18" ry="31"/><ellipse stroke-width="16.35" cx="763" cy="420" rx="18" ry="31"/><path fill="none" stroke-width="36.35" d="M662 487 V573 C662 605 679 631 704 631 C729 631 746 605 746 573 V487"/><path stroke-width="15.85" fill-rule="evenodd" d="M419 507 C419 477 438 451 465 451 C472 451 478 453 482 455 C492 450 502 450 511 455 C518 452 525 451 531 451 C558 451 577 477 577 507 C577 538 566 562 544 562 C535 562 527 558 520 551 C514 558 506 562 498 562 C489 562 481 558 475 551 C468 558 461 562 452 562 C430 562 419 538 419 507 Z M437 507 C437 528 440 542 452 542 C462 542 466 533 466 523 V510 C466 505 470 501 475 501 C480 501 484 505 484 510 V523 C484 534 489 542 498 542 C507 542 511 534 511 523 V510 C511 505 515 501 520 501 C525 501 529 505 529 510 V523 C529 534 534 542 544 542 C556 542 559 528 559 507 C559 487 546 471 531 471 C524 471 518 473 511 477 C504 473 501 471 497 471 C492 471 488 473 482 477 C476 473 471 471 465 471 C450 471 437 487 437 507 Z"/><path stroke-width="15.85" fill-rule="evenodd" transform="translate(412 0)" d="M419 507 C419 477 438 451 465 451 C472 451 478 453 482 455 C492 450 502 450 511 455 C518 452 525 451 531 451 C558 451 577 477 577 507 C577 538 566 562 544 562 C535 562 527 558 520 551 C514 558 506 562 498 562 C489 562 481 558 475 551 C468 558 461 562 452 562 C430 562 419 538 419 507 Z M437 507 C437 528 440 542 452 542 C462 542 466 533 466 523 V510 C466 505 470 501 475 501 C480 501 484 505 484 510 V523 C484 534 489 542 498 542 C507 542 511 534 511 523 V510 C511 505 515 501 520 501 C525 501 529 505 529 510 V523 C529 534 534 542 544 542 C556 542 559 528 559 507 C559 487 546 471 531 471 C524 471 518 473 511 477 C504 473 501 471 497 471 C492 471 488 473 482 477 C476 473 471 471 465 471 C450 471 437 487 437 507 Z"/></g><g fill="var(--on)"><rect x="953" y="178" width="57" height="58"/><rect x="901" y="233" width="57" height="58"/></g></svg>';
+  var PIXELS = '<svg class="pix" viewBox="895 172 121 125" aria-hidden="true"><rect x="953" y="178" width="57" height="58"/><rect x="901" y="233" width="57" height="58"/></svg>';
+
+  /* ---------- pictures (64 x 64) ---------- */
+
+  function flow(x, y, dx, dy, d, r) { return '<circle class="f go" cx="' + x + '" cy="' + y + '" r="' + (r || 1.8) + '" style="--x:' + dx + 'px;--y:' + dy + 'px;--d:' + d + 's"/>'; }
+  var blade = 'M32 30c-1-9 1-15 8-15 5 0 7 5 4 9-2 3-7 5-12 6z';
+  var ART = {
+    fan: ['Air filter', '<rect class="soft" x="8" y="8" width="48" height="48" rx="8"/><rect class="s" x="8" y="8" width="48" height="48" rx="8"/><circle class="s" cx="32" cy="32" r="20"/>' +
+      '<g class="spin"><path class="f" d="' + blade + '"/><path class="f" d="' + blade + '" transform="rotate(120 32 32)"/><path class="f" d="' + blade + '" transform="rotate(240 32 32)"/></g><circle class="f" cx="32" cy="32" r="3.5"/>'],
+    vac: ['Shop vac', '<g class="shake"><path class="soft" d="M27 24h30v26H27z"/><path class="s" d="M27 24h30v26H27zM31 24c0-7 4-11 11-11s11 4 11 11M39 13v-3h6v3M27 36h30"/></g><circle class="s" cx="33" cy="54" r="3.5"/><circle class="s" cx="51" cy="54" r="3.5"/>' +
+      '<path class="s" d="M27 30C15 30 21 47 12 49M5 55l3-6h8l3 6z"/>' + flow(3, 60, 7, -5, 0) + flow(12, 62, 0, -7, .4) + flow(21, 60, -7, -5, .8)],
+    dust: ['Dust collector', '<path class="soft" d="M20 10h26v12L36 40h-6L20 22z"/><path class="s" d="M20 10h26v12L36 40h-6L20 22zM20 22h26M26 40h14v14H26zM20 16H7M39 10V5h11"/>' +
+      flow(6, 16, 15, 0, 0) + flow(6, 13, 15, 3, .4) + flow(29, 24, 4, 12, .6) + flow(37, 24, -4, 12, .9)],
+    pump: ['Vacuum hold-down', '<path class="soft" d="M8 44h48v10H8z"/><path class="s" d="M8 44h48v10H8zM14 44v-4h36v4M32 54v6"/><path class="s" d="M12 34h40"/><circle class="s" cx="32" cy="17" r="11"/><path class="s shake" d="M32 17l5-5"/>' +
+      flow(20, 39, 0, 12, 0) + flow(32, 39, 0, 12, .4) + flow(44, 39, 0, 12, .8)],
+    mist: ['Mist or coolant', '<path class="soft" d="M32 8c8 10 12 15 12 21a12 12 0 0 1-24 0c0-6 4-11 12-21z"/><path class="s" d="M32 8c8 10 12 15 12 21a12 12 0 0 1-24 0c0-6 4-11 12-21zM26 30a6 6 0 0 0 6 6"/><path class="s" d="M10 56h44"/>' +
+      flow(22, 45, -5, 9, 0) + flow(32, 45, 0, 9, .3) + flow(42, 45, 5, 9, .6) + flow(27, 45, -2, 9, .8)],
+    air: ['Compressor or air assist', '<rect class="soft" x="8" y="28" width="38" height="20" rx="10"/><g class="shake"><rect class="s" x="8" y="28" width="38" height="20" rx="10"/><path class="s" d="M18 28v-8h14v8M22 20v-6h6v6"/></g><path class="s" d="M16 48v6M38 48v6M46 36h6v-8"/>' +
+      flow(52, 25, 0, -13, 0) + flow(49, 25, -5, -11, .4) + flow(55, 25, 5, -11, .8)],
+    light: ['Light', '<circle class="soft glow" cx="32" cy="27" r="24"/><path class="s" d="M25 43c0-5-8-8-8-17a15 15 0 0 1 30 0c0 9-8 12-8 17zM26 50h12M28 56h8M28 28l4 4 4-4M32 32v11"/>'],
+    plug: ['Something else', '<rect class="soft" x="12" y="12" width="40" height="40" rx="12"/><rect class="s" x="12" y="12" width="40" height="40" rx="12"/><path class="s glow" d="M25 24v9M39 24v9"/><circle class="s glow" cx="32" cy="41" r="2.5"/>']
+  };
+  function art(icon) { return '<svg viewBox="0 0 64 64" aria-hidden="true">' + (ART[icon] || ART.plug)[1] + '</svg>'; }
+  function guess(name) {
+    var n = String(name).toLowerCase();
+    var g = [[/filt|purif|air ?clean|fan|vent/, 'fan'], [/dust|poussi|cyclone|extract/, 'dust'], [/pump|pompe|hold|table/, 'pump'], [/vac|aspir/, 'vac'], [/mist|cool|flood|refroid/, 'mist'],
+      [/compress|air/, 'air'], [/light|lamp|lumi/, 'light']];
+    for (var i = 0; i < g.length; i++) if (g[i][0].test(n)) return g[i][1];
+    return 'plug';
+  }
+
+  /* ---------- helpers ---------- */
+
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function json(url, method, body) {
+    return fetch(url, method ? { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  // ncSender writes what windows send it into its log, and a sign-in goes through here. Two ways
+  // out of that log, so no version keeps the password: its own opt-out, and a type it never copies.
+  function ask(req) {
+    return fetch(API + '/request', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-NcSender-Quiet-Log': '1' }, body: JSON.stringify(req) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function ago(ms) {
+    var s = Math.round(ms / 1000);
+    return s < 10 ? 'just now' : s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago';
+  }
+  function list(items) { return items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' or ' + items[items.length - 1]; }
+  function used() {
+    var out = [];
+    cfg.plugs.forEach(function (p) { p.outlets.forEach(function (o) { if (o.use) out.push({ id: p.id.slice(-12) + '-' + o.ch, p: p, o: o }); }); });
+    return out;
+  }
+  function picked() { var u = used(); return u.filter(function (x) { return x.id === sel; })[0] || u[0] || null; }
+  function live(id) {
+    var found = null;
+    if (st) st.plugs.forEach(function (p) { p.outlets.forEach(function (o) { if (o.id === id) found = { p: p, o: o }; }); });
+    return found;
+  }
+  function text(el, s) { if (el && el.textContent !== s) el.textContent = s; }
+  function markup(el, s) { if (el && el._html !== s) { el._html = s; el.innerHTML = s; } }
+
+  /* ---------- the rules, in words and as a picture ---------- */
+
+  var PRESETS = [['spindle', 'Spindle', ['M3', 'M4'], ['M5']], ['flood', 'Flood', ['M8'], ['M9']], ['mist', 'Mist', ['M7'], ['M9']]];
+  function preset(o) {
+    for (var i = 0; i < PRESETS.length; i++) if (String(PRESETS[i][2]) === String(o.on) && String(PRESETS[i][3]) === String(o.off)) return PRESETS[i][0];
+    return o.on.length || o.off.length || o._own ? 'own' : '';
+  }
+  function sentence(o) {
+    if (!o.auto) return 'Switched only by hand. The rules below wait until you turn “Switch automatically” back on.';
+    var s = [], wait = o.delay ? ', ' + o.delay + ' s later' : '';
+    if (o.on.length) s.push('Goes on with ' + list(o.on) + '.');
+    if (o.off.length) s.push('Goes off with ' + list(o.off) + wait + '.');
+    if (o.pause) s.push('Goes ' + o.pause + ' when a job pauses' + (o.pause === 'off' ? wait : '') + (o.resume ? ', and ' + o.resume + ' when it resumes' : '') + '.');
+    else if (o.resume) s.push('Goes ' + o.resume + ' when a job resumes.');
+    if (o.end) s.push('Goes ' + o.end + ' when a job ends' + (o.end === 'off' ? wait : '') + '.');
+    return s.length ? s.join(' ') : 'No rules yet, so only you switch it. Pick what it should follow below.';
+  }
+  function timeline(o) {
+    var ev = [[10, 'on'], [40, 'pause'], [56, 'resume'], [82, 'off'], [92, 'end']], tail = o.delay ? 5 : 0, on = false, from = 0, offAt = null, out = [];
+    function close(at, run) { out.push([from, at, run]); on = false; offAt = null; }
+    if (o.auto) ev.forEach(function (e) {
+      if (offAt !== null && e[0] >= offAt) close(offAt, tail);
+      var want = e[1] === 'on' ? (o.on.length ? 'on' : '') : e[1] === 'off' ? (o.off.length ? 'off' : '') : o[e[1]];
+      if (want === 'on') { offAt = null; if (!on) { on = true; from = e[0]; } }
+      if (want === 'off' && on && offAt === null) { offAt = e[0] + tail; if (!tail) close(e[0], 0); }
+    });
+    if (on) close(offAt === null ? 100 : offAt, offAt === null ? 0 : tail);
+    function bar(a, b, c) { return '<span class="' + (c || '') + '" style="left:' + a + '%;width:' + (b - a) + '%"></span>'; }
+    var bars = out.map(function (x) { return bar(x[0], x[1] - x[2]) + (x[2] ? bar(x[1] - x[2], x[1], 'tail') : ''); }).join('');
+    function mark(at, t, c) { return '<b class="' + (c || '') + '" style="left:' + at + '%">' + esc(t) + '</b>'; }
+    return '<div class="track"><span>A job</span><div class="rail"><i></i>' + bar(10, 40) + bar(56, 82) + '</div>' +
+      '<span>This outlet</span><div class="rail out"><i></i>' + bars + '</div>' +
+      '<span></span><div class="marks">' + mark(10, o.on[0] || 'Start', 'mono') + mark(40, 'Pause') + mark(56, 'Resume') + mark(82, o.off[0] || 'Stop', 'mono') + mark(92, 'End', 'opt') + '</div></div>';
+  }
+
+  /* ---------- main view ---------- */
+
+  function drawCards() {
+    $('cards').innerHTML = used().map(function (x) {
+      var o = x.o, name = esc(o.name), c = '';
+      if (!o.auto || !(o.on.length || o.off.length || o.pause || o.resume || o.end)) c = '<span class="chip">By hand</span>';
+      else {
+        if (o.on.length) c += '<span class="chip up mono">' + esc(o.on.join(' ')) + '</span>';
+        if (o.off.length) c += '<span class="chip mono">' + esc(o.off.join(' ')) + (o.delay ? ' +' + o.delay + ' s' : '') + '</span>';
+        if (o.pause || o.resume || o.end) c += '<span class="chip">Job</span>';
+      }
+      return '<div class="card" data-card="' + x.id + '"><button type="button" class="pick" data-sel="' + x.id + '" aria-label="Rules for ' + name + '"></button>' +
+        '<div class="art">' + art(o.icon) + '</div><div style="min-width:0"><div class="name">' + name + '</div><div class="state"></div><div class="chips">' + c + '</div></div>' +
+        '<button type="button" class="sw big" role="switch" aria-checked="false" aria-label="' + name + '" data-flip="' + x.id + '"></button></div>';
+    }).join('');
+    drawLive();
+  }
+
+  function drawPanel() {
+    var x = picked();
+    if (!x) { $('panel').hidden = true; return; }
+    sel = x.id;
+    $('panel').hidden = false;
+    var o = x.o;
+    function seg(key, value, options) {
+      return '<div class="seg" role="radiogroup" aria-label="' + key + '">' + options.map(function (p) {
+        return '<button type="button" role="radio" data-set="' + key + '" data-v="' + p[0] + '" aria-checked="' + (value === p[0]) + '">' + p[1] + '</button>';
+      }).join('') + '</div>';
+    }
+    function codeBox(way, label) {
+      return '<div class="field"><span>' + label + '</span><div class="codes mono ' + (way === 'off' ? 'offs' : '') + '">' + o[way].map(function (c, i) {
+        return '<button type="button" data-del="' + way + '" data-i="' + i + '" aria-label="Remove ' + esc(c) + '">' + esc(c) + '</button>';
+      }).join('') + '<input data-add="' + way + '" aria-label="Add a G-code" placeholder="' + (o[way].length ? 'Add…' : way === 'on' ? 'M64 P1' : 'M65 P1') + '" autocomplete="off" autocapitalize="characters" spellcheck="false"></div></div>';
+    }
+    function rule(key, label) { return '<div class="row"><span>' + label + '</span>' + seg(key, o[key], [['', 'Leave'], ['off', 'Off'], ['on', 'On']]) + '</div>'; }
+    $('panel').innerHTML =
+      '<div class="phead"><div class="grow"><input id="mso-name" maxlength="40" aria-label="Name" value="' + esc(o.name) + '" style="font-size:17px;font-weight:700"></div>' +
+      '<div class="icons" role="radiogroup" aria-label="Picture">' + Object.keys(ART).map(function (k) {
+        return '<button type="button" role="radio" data-icon="' + k + '" aria-checked="' + (o.icon === k) + '" aria-label="' + ART[k][0] + '" title="' + ART[k][0] + '">' + art(k) + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="job"><p class="say" id="mso-say"></p><div id="mso-line"></div></div>' +
+      '<div class="cols"><div class="col"><div class="row"><h3>Switch automatically</h3><button type="button" class="sw" role="switch" data-auto aria-checked="' + o.auto + '" aria-label="Switch automatically"></button></div>' +
+      '<div class="col ' + (o.auto ? '' : 'muted') + '"' + (o.auto ? '' : ' inert') + '><div class="field"><span>Follows</span>' + seg('preset', preset(o), PRESETS.map(function (p) { return [p[0], p[1]]; }).concat([['own', 'My own']])) + '</div>' +
+      codeBox('on', 'Goes on with') + codeBox('off', 'Goes off with') +
+      '<div class="row"><span>Keep running afterwards</span><div class="step"><button type="button" data-step="-1" aria-label="Less">−</button><output>' + o.delay + ' s</output><button type="button" data-step="1" aria-label="More">+</button></div></div></div></div>' +
+      '<div class="col"><div class="row"><h3>When a job…</h3></div><div class="col ' + (o.auto ? '' : 'muted') + '"' + (o.auto ? '' : ' inert') + '>' + rule('pause', 'Pauses') + rule('resume', 'Resumes') + rule('end', 'Ends') + '</div>' +
+      '<div class="row" style="margin-top:6px"><div><h3>Switch on the main screen</h3><p class="dim small" id="mso-mainsay"></p></div><button type="button" class="sw" role="switch" data-main aria-checked="false" aria-label="Switch on the main screen"></button></div></div>' +
+      '<div class="col last"><div class="row"><h3>Recent</h3></div><div class="log" id="mso-log"></div></div></div>';
+    drawRules();
+    drawLive();
+  }
+  function drawRules() { var x = picked(); if (x && $('say')) { text($('say'), sentence(x.o)); markup($('line'), timeline(x.o)); } }
+
+  function drawLive() {
+    if (!st) return;
+    used().forEach(function (x) {
+      var card = root.querySelector('[data-card="' + x.id + '"]'), l = live(x.id);
+      if (!card) return;
+      var o = l && l.o, on = !!o && (o.want !== null ? o.want : o.on) === true, dead = !l || l.p.reachable === false;
+      card.classList.toggle('on', on && !dead);
+      card.classList.toggle('sel', x.id === sel);
+      card.classList.toggle('fault', !!l && (dead || !!o.error));
+      var sw = card.querySelector('.sw');
+      sw.setAttribute('aria-checked', on && !dead);
+      sw.disabled = dead;
+      sw.classList.toggle('wait', !!o && o.want !== null);
+      var s;
+      if (!l) s = 'Save to start using it';
+      else if (l.p.reachable === false) s = esc(l.p.error);
+      else if (o.error) s = esc(o.error);
+      else if (o.on === null) s = l.p.blind ? 'Can’t tell until you switch it' : 'Checking…';
+      else if (o.offWaits) s = '<b>On</b> · off once this cut is done';
+      else if (o.offInMs !== null) s = '<b>On</b> · off in ' + Math.ceil(o.offInMs / 1000) + ' s';
+      else s = '<b>' + (on ? 'On' : 'Off') + '</b>' + (o.by ? ' · ' + esc(o.by) + ', ' + ago(o.agoMs) : '');
+      markup(card.querySelector('.state'), s);
+    });
+    var x = picked();
+    if (x && $('log')) {
+      var rows = st.journal.filter(function (j) { return j.id === x.id; }).slice(0, 8);
+      markup($('log'), rows.length ? rows.map(function (j) {
+        return '<div><b class="' + (j.bad ? 'bad' : j.on ? 'up' : '') + '">' + (j.on ? 'On' : 'Off') + '</b><span class="' + (j.bad ? 'bad' : '') + '">' + esc(j.text) + '</span><span class="dim">' + ago(st.now - j.at) + '</span></div>';
+      }).join('') : '<p class="dim small">Nothing yet. Each switch shows up here, with what caused it.</p>');
+    }
+    drawMainScreen();
+    drawTop();
+  }
+
+  function drawTop() {
+    var u = used(), dot = 'dot', say;
+    var need = st.plugs.filter(function (p) { return !p.blind && cfg.plugs.some(function (c) { return c.id === p.id && c.outlets.some(function (o) { return o.use; }); }); });
+    var bad = need.filter(function (p) { return p.reachable === false; }), good = need.filter(function (p) { return p.reachable; });
+    function name(p) { return (cfg.plugs.filter(function (c) { return c.id === p.id; })[0] || {}).name; }
+    if (bad.length) { dot += ' bad'; say = bad.map(name).join(', ') + ': ' + bad[0].error; }
+    else if (good.length) { dot += ' ok'; say = good.length === 1 ? name(good[0]) + ' answers in ' + good[0].ms + ' ms' : (good.length === 2 ? 'Both' : 'All ' + good.length) + ' plugs answer'; }
+    else say = !u.length ? 'No outlets yet' : need.length ? 'Checking the plugs…' : st.plugs.length ? 'Ready' : 'Save to start using your plugs';
+    if ($('dot').className !== dot) $('dot').className = dot;
+    text($('link'), say);
+  }
+
+  /* ---------- ncSender's main screen ---------- */
+
+  function entry(line) {
+    for (var i = 0; aux && line && i < aux.length; i++) if (aux[i] && String(aux[i].on || '').trim().toLowerCase() === line.toLowerCase()) return i;
+    return -1;
+  }
+  function loadAux() { return json(base + '/api/settings').then(function (s) { aux = Array.isArray(s.auxOutputs) ? s.auxOutputs : null; return s; }); }
+  function drawMainScreen() {
+    var sw = root.querySelector('[data-main]'), x = picked(), l = x && live(x.id);
+    if (!sw) return;
+    var line = l && l.o.command, at = entry(line);
+    sw.disabled = !line;
+    sw.setAttribute('aria-checked', at >= 0 && aux[at].enabled !== false);
+    text($('mainsay'), !st.outputs ? 'Needs ncSender 2.0.246 or newer' : !line ? 'Save first' : 'Also on the pendant');
+  }
+  function flipMain() {
+    var x = picked(), line = live(x.id).o.command;
+    loadAux().then(function (s) {
+      if (!aux) {
+        if (s.ioSwitches) throw new Error('open Settings → Auxiliary Outputs in ncSender once, then try again');
+        // Nothing saved there yet: ncSender shows these two, so a new list keeps them.
+        aux = [{ id: 'flood', enabled: true, name: 'Flood', on: 'M8', holdToActivate: false, quickSec: 0 }, { id: 'mist', enabled: true, name: 'Mist', on: 'M7', holdToActivate: false, quickSec: 0 }];
+      }
+      var at = entry(line);
+      if (at >= 0) aux.splice(at, 1);
+      else aux.push({ id: 'aux-' + Date.now(), enabled: true, name: x.o.name, on: line, holdToActivate: false, quickSec: 0 });
+      return json(base + '/api/settings', 'PATCH', { auxOutputs: aux });
+    }).then(function () { return ask({ action: 'announce' }); }).then(drawLive, function (e) { tell('Couldn’t change the main screen: ' + e.message, true); });
+  }
+
+  /* ---------- setting up ---------- */
+
+  function mine() { return cfg.plugs.some(function (p) { return p.kind === 'meross'; }); }
+  function box(el, n, done, title, body) {
+    var html = '<div class="num">' + (done ? '✓' : n) + '</div><div class="body"><h2>' + title + '</h2>' + body + '</div>';
+    el.className = 'stepbox' + (done ? ' done' : '');
+    markup(el, html);
+  }
+  // Each step is drawn again only when it changes, so what is being typed in another one stays.
+  function drawSetup() {
+    var meross = mine(), signed = st.signedIn;
+    box($('s1'), 1, cfg.plugs.length > 0, 'Find your plugs',
+      '<p class="dim">ncSender asks every address on your network, and recognises Shelly, Tasmota and Meross plugs. Everything stays at home.</p>' +
+      '<div class="bar"><input id="mso-net" class="mono" style="width:160px" aria-label="Start of your network’s addresses" value="' + esc(network) + '" placeholder="192.168.1"><button type="button" class="btn go" data-scan>Find my plugs</button><span id="mso-busy" hidden>' + PIXELS + '</span><div class="prog" id="mso-prog" hidden><i></i></div></div><p id="mso-scansay" role="status"></p>' +
+      '<div class="bar"><input id="mso-addr" class="mono" style="width:160px" aria-label="Address of a plug" placeholder="192.168.1.50" inputmode="decimal"><button type="button" class="btn" data-probe>Add this address</button><button type="button" class="btn" data-web>Another kind of plug</button></div><p id="mso-probesay" role="status"></p>');
+    $('s2').hidden = !meross;
+    if (meross) box($('s2'), 2, signed, 'Sign in to Meross',
+      (signed ? '<div class="bar"><span>Signed in' + (st.account ? ' as ' + esc(st.account) : '') + '</span><button type="button" class="text" data-again>' + (root._again ? 'Cancel' : 'Sign in again') + '</button></div>' : '') +
+      (!signed || root._again ? '<p class="dim">Meross plugs obey only with a key from your Meross account. Sign in once to get it; after that they are switched over your own network. Your password isn’t kept.</p>' +
+      '<form class="form" id="mso-login"><label class="field">Meross email<input name="email" type="email" autocomplete="username" required></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>' +
+      '<button type="submit" class="btn go">Sign in</button></form>' : '') + '<p id="mso-loginsay" role="status"></p>');
+    box($('s3'), meross ? 3 : 2, used().length > 0, 'Pick the outlets for your machine', cfg.plugs.length
+      ? '<p class="dim">Only the ones you pick show up in ncSender; the rest of the house stays out of it. Reserve their plugs’ addresses in your router, so they don’t change.</p><div>' + cfg.plugs.map(plugRow).join('') + '</div>'
+      : '<div class="empty"><div class="wall"><i></i>' + KILROY + '<i></i></div><p class="dim">No plugs yet. The ones you find show up here.</p></div>');
+    drawSetupLive();
+  }
+  function plugRow(p, i) {
+    var h = p.http;
+    function field(key, label, holder, wide, hint) {
+      return '<label class="field' + (wide ? ' wide' : '') + '"><span>' + label + (hint ? ' <small>' + hint + '</small>' : '') + '</span><input class="' + (key === 'name' ? '' : 'mono') + '" data-web-field="' + i + ',' + key + '" value="' + esc(key === 'name' ? p.name : h[key]) + '" placeholder="' + esc(holder) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label>';
+    }
+    return '<div class="plug"><div class="who"><b>' + esc(p.name) + '</b><span class="dim small">' + esc([KIND[p.kind], p.model, p.ip].filter(Boolean).join(' · ')) + '</span></div>' +
+      (trouble[p.id] && !p.outlets.length ? '<p class="small ' + (trouble[p.id].code === 'key' ? 'dim' : 'err') + '">' + esc(trouble[p.id].text) + '</p>' : '') +
+      '<div class="picks">' + p.outlets.map(function (o, j) {
+        return '<button type="button" role="checkbox" data-use="' + i + ',' + j + '" aria-checked="' + o.use + '">' + esc(o.name) + '</button>';
+      }).join('') + '</div>' +
+      (h && p.outlets[0].use ? '<div class="web">' + field('name', 'Name', 'Dust collector', true) + field('on', 'Address that switches it on', 'http://192.168.1.50/on') + field('off', 'Address that switches it off', 'http://192.168.1.50/off') +
+        field('state', 'Address that says its state', 'http://192.168.1.50/state', false, 'optional') + field('match', 'It is on when the answer contains', '"state":"ON"') +
+        '<div class="row wide"><span>Switch it with</span><div class="seg" role="radiogroup" aria-label="Method">' + [[false, 'GET'], [true, 'POST']].map(function (m) { return '<button type="button" role="radio" data-post="' + i + ',' + m[0] + '" aria-checked="' + (h.post === m[0]) + '">' + m[1] + '</button>'; }).join('') + '</div></div></div>' : '') + '</div>';
+  }
+
+  function drawSetupLive() {
+    var l = st.login, s = st.scan, b;
+    if ($('loginsay')) {
+      $('loginsay').className = l.error ? 'err' : 'dim';
+      text($('loginsay'), l.busy ? 'Signing in…' : l.error || '');
+      $('loginsay').hidden = !$('loginsay').textContent;
+      if ((b = root.querySelector('#mso-login button'))) b.disabled = l.busy;
+    }
+    if ($('prog')) {
+      $('prog').hidden = $('busy').hidden = !s.running;
+      $('prog').firstChild.style.width = Math.round(s.done / 2.54) + '%';
+      root.querySelector('[data-scan]').disabled = s.running;
+      $('scansay').className = s.error ? 'err' : 'small dim';
+      text($('scansay'), s.error || (s.running ? 'Looking at ' + s.prefix + '.1 to .254…' : !s.prefix ? '' : !s.count ? 'No plug answered on ' + s.prefix + '. Is that your network?' : s.count === 1 ? 'Found 1 plug.' : 'Found ' + s.count + ' plugs.'));
+      $('scansay').hidden = !$('scansay').textContent;
+      var q = asked ? st.probe : {}, a = q.result;
+      $('probesay').className = 'small ' + (a ? a.ok ? 'ok' : 'err' : 'dim');
+      text($('probesay'), a ? a.text : q.busy ? 'Asking ' + q.ip + '…' : '');
+      $('probesay').hidden = !$('probesay').textContent;
+      root.querySelector('[data-probe]').disabled = !!q.busy;
+    }
+    drawTop();
+  }
+
+  /** What a search brought: new plugs are added, yours keep their names and rules and follow a new address. */
+  function takeFound() {
+    var hit = false;
+    st.scan.found.forEach(function (f) {
+      var mark = JSON.stringify(f);
+      if (seen[f.id] === mark) return;
+      seen[f.id] = mark; hit = true;
+      trouble[f.id] = f.problem;
+      var p = cfg.plugs.filter(function (x) { return x.id === f.id; })[0];
+      if (!p) cfg.plugs.push(p = { id: f.id, kind: f.kind, name: f.name, model: f.model, ip: f.ip, outlets: [] });
+      p.ip = f.ip;
+      if (f.gen) p.gen = f.gen;
+      if (f.model) p.model = f.model;
+      if (!p.outlets.length) { p.name = f.name; p.outlets = JSON.parse(JSON.stringify(f.outlets)); }
+    });
+    if (signing && !st.login.busy) { if (!st.login.error) root._again = false; hit = true; }
+    signing = st.login.busy;
+    if (hit) { icons(); drawSetup(); dirty(); }
+  }
+  function addWeb() {
+    var id = '';
+    while (id.length < 12) id += Math.floor(Math.random() * 16).toString(16);
+    cfg.plugs.push({ id: id, kind: 'http', name: 'My plug', model: '', ip: '', http: { on: '', off: '', state: '', match: '', post: false },
+      outlets: [{ ch: 1, name: 'My plug', use: true, auto: true, on: [], off: [], delay: 0, pause: '', resume: '', end: '' }] });
+    icons(); drawSetup(); dirty();
+    var el = root.querySelector('[data-web-field="' + (cfg.plugs.length - 1) + ',name"]');
+    el.focus(); el.select();
+  }
+  /** The first thing wrong with a web address, or ''. The same rule as in commands.js. */
+  function webProblem() {
+    var bad = '';
+    cfg.plugs.forEach(function (p) {
+      if (bad || !p.http || !p.outlets[0].use) return;
+      [['on', 'on'], ['off', 'off'], ['state', 'state']].forEach(function (k) {
+        var v = p.http[k[0]].trim();
+        if (bad || (k[0] === 'state' && !v)) return;
+        if (!/^http:\/\/(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d{1,5})?(\/\S*)?$/i.test(v)) bad = p.name + ' needs an “' + k[1] + '” address on your network, such as http://192.168.1.50/' + k[1];
+      });
+    });
+    return bad;
+  }
+  function icons() { cfg.plugs.forEach(function (p) { p.outlets.forEach(function (o) { if (!ART[o.icon]) o.icon = guess(o.name); }); }); }
+
+  /* ---------- saving ---------- */
+
+  /** What a Save keeps: only the plugs with an outlet picked. */
+  function snapshot() { return JSON.stringify(cfg.plugs.filter(function (p) { return p.outlets.some(function (o) { return o.use; }); })); }
+  function dirty() {
+    var d = snapshot() !== saved;
+    $('foot').classList.toggle('dirty', d);
+    $('save').hidden = $('discard').hidden = !d;
+    if (d) { tell(''); window.__msoDraft = { rev: cfg.rev, plugs: snapshot() }; } else delete window.__msoDraft;
+    return d;
+  }
+  function tell(s, bad) { $('said').className = 'grow ' + (bad ? 'err' : 'dim'); text($('said'), s); }
+  function save() {
+    var plugs = snapshot(), rev = (cfg.rev || 0) + 1, bad = webProblem();
+    if (bad) { if (view !== 'setup') go('setup'); tell(bad, true); return; }
+    $('save').disabled = true;
+    return ask({ action: 'keep' }).catch(function () {}).then(function () {
+      return json(API + '/settings', 'PUT', { v: 1, rev: rev, plugs: JSON.parse(plugs) });
+    }).then(function () {
+      cfg.rev = rev; saved = plugs;
+      dirty();
+      tell('Saved');
+      if (view === 'setup' && used().length) go('main');
+      poll(400);
+      setTimeout(function () { if ($('said').textContent === 'Saved') tell(''); }, 2500);
+    }).catch(function (e) { tell('Couldn’t save: ' + e.message, true); }).then(function () { $('save').disabled = false; });
+  }
+
+  /* ---------- what is clicked ---------- */
+
+  function go(v) {
+    view = v;
+    $('main').hidden = v !== 'main';
+    $('setup').hidden = v !== 'setup';
+    $('nav').hidden = v === 'setup' && !used().length;
+    text($('nav'), v === 'main' ? 'Plugs' : 'Back to outlets');
+    if (v === 'main') { drawCards(); drawPanel(); } else drawSetup();
+    drawTop();
+  }
+  function edited(redraw) { if (redraw) drawPanel(); else drawRules(); drawCards(); dirty(); }
+  function addCode(input) {
+    var way = input.getAttribute('data-add'), o = picked().o, bad = false;
+    input.value.split(',').forEach(function (c) {
+      c = c.toUpperCase().replace(/\s+/g, ' ').trim();
+      if (!c) return;
+      if (!/^([A-Z] ?[+-]?(\d+\.?\d*|\.\d+) ?)+$/.test(c)) { bad = true; return; }
+      if (o[way].indexOf(c) < 0) o[way].push(c);
+    });
+    if (bad) { tell('That isn’t G-code. Try M8, or M64 P1', true); return false; }
+    if (input.value.trim()) { input.value = ''; edited(true); }
+    return true;
+  }
+
+  root.addEventListener('click', function (e) {
+    var t = e.target.closest('button');
+    if (!t || !cfg || !st) return;
+    var a = function (n) { return t.getAttribute('data-' + n); }, x = picked();
+    if (t.id === 'mso-nav') go(view === 'main' ? 'setup' : 'main');
+    else if (t.id === 'mso-save') { var pending = root.querySelector('[data-add]:focus'); if (!pending || addCode(pending)) save(); }
+    else if (t.id === 'mso-discard') { cfg.plugs = JSON.parse(saved); seen = {}; $('s3')._html = null; tell(''); dirty(); go(used().length ? view : 'setup'); takeFound(); }
+    else if (a('flip')) {
+      var l = live(a('flip')), on = (l.o.want !== null ? l.o.want : l.o.on) !== true;
+      l.o.want = on; drawLive();
+      ask({ action: 'switch', id: a('flip'), on: on }).then(take).then(function () { poll(150); });
+    }
+    else if (a('sel')) { sel = a('sel'); drawPanel(); }
+    else if (a('icon')) { x.o.icon = a('icon'); edited(true); focus('[data-icon="' + a('icon') + '"]'); }
+    else if (t.hasAttribute('data-auto')) { x.o.auto = !x.o.auto; edited(true); focus('[data-auto]'); }
+    else if (t.hasAttribute('data-main')) flipMain();
+    else if (a('set') === 'preset') {
+      var p = PRESETS.filter(function (q) { return q[0] === a('v'); })[0];
+      Object.defineProperty(x.o, '_own', { value: !p, writable: true, configurable: true });
+      // A job stopped midway never sends its M5, so a new outlet also goes off at the end of a job.
+      if (p && !x.o.on.length && !x.o.off.length && !x.o.end) x.o.end = 'off';
+      if (p) { x.o.on = p[2].slice(); x.o.off = p[3].slice(); }
+      edited(true); focus(p ? '[data-v="' + a('v') + '"]' : '[data-add="on"]');
+    }
+    else if (a('set')) { x.o[a('set')] = a('v'); edited(true); focus('[data-set="' + a('set') + '"][data-v="' + a('v') + '"]'); }
+    else if (a('del')) { x.o[a('del')].splice(Number(a('i')), 1); edited(true); focus('[data-add="' + a('del') + '"]'); }
+    else if (a('step')) {
+      var d = x.o.delay, by = Number(a('step')), size = (by > 0 ? d >= 60 : d > 60) ? 30 : (by > 0 ? d >= 10 : d > 10) ? 5 : 1;
+      x.o.delay = Math.max(0, Math.min(600, d + by * size));
+      text(root.querySelector('.step output'), x.o.delay + ' s'); edited();
+    }
+    else if (t.hasAttribute('data-again')) { root._again = !root._again; drawSetup(); }
+    else if (a('use')) {
+      var ij = a('use').split(','), o = cfg.plugs[ij[0]].outlets[ij[1]];
+      o.use = !o.use; dirty(); drawSetup(); $('nav').hidden = !used().length; focus('[data-use="' + a('use') + '"]');
+    }
+    else if (t.hasAttribute('data-scan')) ask({ action: 'scan', network: $('net').value }).then(function () { poll(100); });
+    else if (t.hasAttribute('data-probe')) { asked = true; ask({ action: 'probe', ip: $('addr').value }).then(take).then(function () { poll(150); }); }
+    else if (t.hasAttribute('data-web')) addWeb();
+    else if (a('post')) { var iv = a('post').split(','); cfg.plugs[iv[0]].http.post = iv[1] === 'true'; drawSetup(); dirty(); focus('[data-post="' + a('post') + '"]'); }
+  });
+  function focus(q) { var el = root.querySelector(q); if (el) el.focus({ preventScroll: true }); }
+
+  root.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.id === 'mso-name') { picked().o.name = t.value || 'Outlet ' + picked().o.ch; drawCards(); dirty(); }
+    else if (t.id === 'mso-net') network = t.value;
+    else if (t.hasAttribute('data-web-field')) {
+      var at = t.getAttribute('data-web-field').split(','), w = cfg.plugs[at[0]];
+      if (at[1] === 'name') { w.name = w.outlets[0].name = t.value.trim() || 'My plug'; w.outlets[0].icon = guess(w.name); } else w.http[at[1]] = t.value.trim();
+      dirty();
+    }
+  });
+  root.addEventListener('keydown', function (e) {
+    if (e.target.hasAttribute('data-add') && (e.key === 'Enter' || e.key === ',')) {
+      e.preventDefault();
+      var q = '[data-add="' + e.target.getAttribute('data-add') + '"]';
+      if (addCode(e.target)) focus(q);
+    } else if (e.target.id === 'mso-net' && e.key === 'Enter') root.querySelector('[data-scan]').click();
+    else if (e.target.id === 'mso-addr' && e.key === 'Enter') root.querySelector('[data-probe]').click();
+  });
+  root.addEventListener('focusout', function (e) {
+    var t = e.target;
+    if (t.hasAttribute && t.hasAttribute('data-add') && t.value.trim() && (!e.relatedTarget || e.relatedTarget.id !== 'mso-save')) setTimeout(function () { if (t.isConnected) addCode(t); }, 0);
+  });
+  root.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, req = { action: 'login', email: f.email.value, password: f.password.value };
+    f.password.value = '';
+    ask(req).then(take).then(function () { poll(300); }).catch(function (x) { $('loginsay').hidden = false; $('loginsay').className = 'err'; text($('loginsay'), 'Couldn’t sign in: ' + x.message); });
+  });
+
+  /* ---------- following the background script ---------- */
+
+  function take(s) {
+    st = s;
+    lost = 0;
+    if (view === 'setup') { takeFound(); drawSetupLive(); } else if (view) drawLive();
+  }
+  function poll(ms) {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (!root.isConnected) return;
+      ask({}).then(take).catch(function () { if (++lost > 4) { $('dot').className = 'dot bad'; text($('link'), 'The plugin isn’t running. Turn it off and on in Settings → Plugins'); } })
+        .then(function () { if (root.isConnected) poll(st && (st.scan.running || st.login.busy || st.probe.busy) ? 400 : 1000); });
+    }, ms);
+  }
+
+  function start(tries) {
+    Promise.all([ask({ action: 'config' }), ask({}), loadAux().catch(function () {})]).then(function (r) {
+      cfg = r[0].cfg; st = r[1];
+      icons();
+      saved = snapshot();
+      var draft = window.__msoDraft;
+      if (draft && draft.rev === cfg.rev) { try { cfg.plugs = JSON.parse(draft.plugs); } catch (e) {} }
+      cfg.plugs.forEach(function (p) { var m = /^(\d+\.\d+\.\d+)\.\d+$/.exec(p.ip); if (m && !network) network = m[1]; });
+      var here = /^(\d+\.\d+\.\d+)\.\d+$/.exec(location.hostname);
+      if (!network) network = here && here[1] !== '127.0.0' ? here[1] : '192.168.1';
+      go(used().length ? 'main' : 'setup');
+      if (view === 'setup') takeFound();
+      dirty();
+      poll(500);
+    }).catch(function () {
+      if (tries > 0) return setTimeout(function () { if (root.isConnected) start(tries - 1); }, 500);
+      $('dot').className = 'dot bad';
+      text($('link'), 'The plugin isn’t running. Turn it on in Settings → Plugins, then open this window again.');
+    });
+  }
+  start(6);
+})();
+</script>

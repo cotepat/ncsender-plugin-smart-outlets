@@ -1,0 +1,72 @@
+name: Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate manifest.json
+        run: |
+          echo "Validating manifest.json..."
+          node -e "
+            const manifest = require('./manifest.json');
+            const required = ['id', 'name', 'version', 'author', 'description', 'commands', 'configUi', 'category'];
+            const missing = required.filter(field => !manifest[field]);
+            if (missing.length > 0) {
+              console.error('Missing required fields:', missing);
+              process.exit(1);
+            }
+            if (manifest.category !== 'utility') {
+              console.error('Invalid category. Expected: utility');
+              process.exit(1);
+            }
+            console.log('✓ Manifest is valid');
+          "
+
+      - name: Check the syntax of commands.js and of the window's script
+        run: |
+          node --check commands.js
+          node -e "
+            const html = require('fs').readFileSync('config.html', 'utf8');
+            const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+            if (!scripts.length) throw new Error('No script in config.html');
+            scripts.forEach((m) => new Function(m[1]));
+          "
+
+      - name: Run the tests
+        run: node --test tests/*.test.mjs
+
+      - name: Test package creation
+        run: |
+          chmod +x .scripts/package.sh
+          .scripts/package.sh
+          ls -lh *.zip
+
+      - name: Validate package contents
+        run: |
+          PLUGIN_ID=$(node -p "require('./manifest.json').id")
+          VERSION=$(node -p "require('./manifest.json').version")
+          PACKAGE_NAME="${PLUGIN_ID}-v${VERSION}.zip"
+          
+          echo "Checking package contents..."
+          unzip -l "${PACKAGE_NAME}"
+          
+          # Verify required files are in the package
+          unzip -l "${PACKAGE_NAME}" | grep -q "${PLUGIN_ID}/manifest.json" || exit 1
+          unzip -l "${PACKAGE_NAME}" | grep -q "${PLUGIN_ID}/commands.js" || exit 1
+          unzip -l "${PACKAGE_NAME}" | grep -q "${PLUGIN_ID}/config.html" || exit 1
+          
+          echo "✓ Package is valid"

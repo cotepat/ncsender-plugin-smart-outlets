@@ -1,0 +1,20 @@
+{
+  "id": "com.ncsender.smart-outlets",
+  "name": "Smart Outlets",
+  "version": "1.0.0",
+  "minAppVersion": "2.0.225",
+  "author": "cotepat",
+  "description": "Switches smart plugs over your local network: Shelly, Tasmota, Meross and anything with a web address. With G-code (M3/M5, M7, M8/M9, or your own), when a job pauses, resumes or ends, and by hand, with their live state.",
+  "commands": "commands.js",
+  "configUi": "config.html",
+  "icon": "logo.png",
+  "category": "utility",
+  "repository": "https://github.com/cotepat/ncsender-plugin-smart-outlets",
+  "priority": 75,
+  "platforms": { "v2": "2.0.225", "pro-v2": "2.0.316" },
+  "events": ["onBeforeCommand", "onAfterJobEnd", "background"],
+  "permissions": ["network"],
+  "toolMenu": [
+    { "id": "open-config", "label": "Smart Outlets", "icon": "logo.png", "clientOnly": true }
+  ]
+}
