@@ -1,3 +1,5 @@
+<img src="logo.png" alt="" width="96" align="right">
+
 # Smart Outlets for ncSender
 
 Switches smart plugs from ncSender: dust collection with the spindle, a shop vac with the coolant codes,
@@ -24,19 +26,28 @@ a compressor, a light, a vacuum table. No IoT relay needed.
 |---|---|---|
 | **Shelly**, all generations | None | Simulated plugs only |
 | **Tasmota** | None | Simulated plugs only |
-| **Meross** | Once, to get the key its plugs ask for | A real mss120b, outside ncSender; simulated plugs in ncSender |
+| **Meross** | Once, to get the key its plugs ask for | A real mss120b, on a CNC |
+| **Home Assistant**: its switches, lights, fans and toggles | An access token | A real Home Assistant 2026.12 with virtual devices |
+| **Philips Hue** smart plugs, through the bridge | None, press the bridge's button | Simulated only |
+| **Belkin WeMo** plugs and switches | None | Simulated only |
+| **HomeWizard** Energy Socket | None, turn on "Local API" in its app | Simulated only |
+| **Refoss** plugs (R10) | None | Simulated only |
 | **Anything with a web address** for on and off (ESPHome, a relay board, a home server) | None | Simulated |
+
+Mix them freely: a Meross plug, a Hue plug and three Home Assistant devices can all follow the same job.
 
 If yours works, or doesn't, please [say so](https://github.com/cotepat/ncsender-plugin-smart-outlets/issues).
 
-Not supported: plugs protected by a password (Shelly, Tasmota), and Kasa, Tapo and Tuya / Smart Life,
-which don't use plain web requests.
+Kasa, Tapo, Tuya / Smart Life, Zigbee and Z-Wave plugs can't be reached directly: use them through Home
+Assistant. Shelly and Tasmota plugs protected by a password aren't supported.
 
 ## Install
 
-1. Download the ZIP from [Releases](https://github.com/cotepat/ncsender-plugin-smart-outlets/releases).
-2. In ncSender: **Settings → Plugin Manager → Install from a ZIP file**.
-3. Open it from the **Plugins** tab, under **Smart Outlets**.
+1. In ncSender, open **Settings → Plugin Manager**, find **Smart Outlets** and click **Install**.
+2. Open it from the **Plugins** tab.
+
+Or download the ZIP from [Releases](https://github.com/cotepat/ncsender-plugin-smart-outlets/releases)
+and choose **Install from a ZIP file** in the same place.
 
 Needs ncSender 2.0.225 or newer. The switch on the main screen needs 2.0.246 or newer.
 
@@ -46,10 +57,22 @@ Needs ncSender 2.0.225 or newer. The switch on the main screen needs 2.0.246 or 
 
 1. **Find your plugs**, or add one by its address.
 2. **Sign in to Meross**, only if you have Meross plugs.
-3. **Pick the outlets** for your machine. The others stay out of ncSender.
+3. **Connect Home Assistant or a Hue bridge**, only if you use one.
+4. **Pick the outlets** for your machine. The others stay out of ncSender.
 
 Then click an outlet and choose what it follows. Reserve each plug's address in your router, so it
 doesn't change.
+
+### Home Assistant
+
+<img src="docs/screenshots/home-assistant.png" alt="Connecting Home Assistant" width="760" />
+
+1. In Home Assistant, open your profile, then **Security**, and create a **long-lived access token**.
+2. In Smart Outlets, click **Use Home Assistant**, enter its address and paste the token.
+3. Pick the devices for your machine. Nothing has to be installed in Home Assistant.
+
+The token can do whatever its user can. To limit it, create it from a separate user who isn't an
+administrator. An `https` address needs a certificate the computer trusts.
 
 ### Another kind of plug
 
@@ -72,13 +95,16 @@ Only addresses on a home network are called (`10.…`, `172.16.…` to `172.31.�
   of the address.
 - **Another plug answers at this address:** its address changed. Find your plugs again.
 - **The plug refused the key** (Meross): sign in again. The key changes with your Meross password.
+- **Home Assistant turned the plugin down:** the token was deleted there. Create a new one and connect again.
+- **Home Assistant can't reach this device:** the device is offline in Home Assistant too.
 - **An outlet stays on after M5:** it waits for the machine to finish its moves, then for the time set in
   "Keep running afterwards".
 
-## Your Meross account
+## Your Meross account and tokens
 
 The password is used once, sent only to Meross, and never saved. The key is saved on the computer that
-runs ncSender, outside the settings that other devices on your network can read.
+runs ncSender, outside the settings that other devices on your network can read. The Home Assistant token
+and the Hue bridge's key are kept the same way.
 
 ## Safety
 
@@ -92,4 +118,4 @@ that must be off for you to be safe. Check that the plug is rated for the motor 
   <img src="docs/kilroy/mark-on-light.svg" alt="Kilroy looking over a wall" width="110">
 </picture>
 
-Smart Outlets, by Kilroy. Not affiliated with Shelly, Tasmota or Meross.
+Smart Outlets, by Kilroy. Not affiliated with any of the brands above.

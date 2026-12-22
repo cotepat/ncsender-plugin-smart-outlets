@@ -1,7 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="56" fill="#131518"/>
-  <path d="M176 56H84a28 28 0 0 0-28 28v88a28 28 0 0 0 28 28h88a28 28 0 0 0 28-28V80" fill="none" stroke="#eceef1" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M104 98v30M152 98v30" fill="none" stroke="#eceef1" stroke-width="15" stroke-linecap="round"/>
-  <path d="M115 169v-7a13 13 0 0 1 26 0v7z" fill="#eceef1" stroke="#eceef1" stroke-width="5" stroke-linejoin="round"/>
-  <rect x="190" y="44" width="22" height="22" fill="#00c48c"/><rect x="212" y="22" width="22" height="22" fill="#00c48c"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7a63e8"/><stop offset="1" stop-color="#5a43c6"/></linearGradient></defs>
+  <rect width="256" height="256" rx="56" fill="url(#g)"/>
+  <path d="M176 56H84a28 28 0 0 0-28 28v88a28 28 0 0 0 28 28h88a28 28 0 0 0 28-28V80" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M104 98v30M152 98v30" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+  <path d="M115 169v-7a13 13 0 0 1 26 0v7z" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><rect x="190" y="44" width="22" height="22" fill="#fff"/><rect x="212" y="22" width="22" height="22" fill="#fff"/></svg>

@@ -13,7 +13,11 @@
  * Meross plugs obey only requests signed with their account's key, so Meross's
  * cloud is used at sign-in, to get it. The key is kept in pluginContext.storage,
  * which ncSender does not serve to the network; the password is never kept.
- * Never log a request, an answer from the cloud or the key.
+ * Home Assistant and a Hue bridge are hubs: one address for many outlets, opened with
+ * a token kept in the same storage. A token never goes to an address from the settings,
+ * which anyone on the network can write. Home Assistant's goes only where it was given for;
+ * a Hue bridge is followed when a search finds it at a new address.
+ * Never log a request, an answer from the cloud, the key or a token.
  */
 var CLOUD_HOST = 'https://iotx-us.meross.com';
 var CLOUD_SECRET = '23x17ahWarFH6w29';   // the same in every copy of the Meross app
@@ -36,10 +40,14 @@ var WAITING = -1;             // pending: off once the machine gets there, not a
 
 var IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 var ID_RE = /^([0-9a-f]{12}|[0-9a-f]{32})$/;   // a MAC address, or Meross's uuid, which ends with one
+var HUB_RE = /^(?:(https?):\/\/)?([a-z0-9.-]+)(?::(\d{1,5}))?\/?$/i;
+var HA_ID = '000000008123';     // one Home Assistant, whatever its address
+var SLOW_TIMEOUT_MS = 10000;   // Home Assistant answers once the device itself has
+var SETTLE_MS = 10000;         // a hub may still show the old state this long after switching
 var URL_RE = /^http:\/\/([0-9.]+)(:\d{1,5})?(\/\S*)?$/i;
 
 var cfg = { v: 1, rev: 0, plugs: [] };
-var secret = { key: '', account: '', names: {}, pending: {} };   // names: what the Meross account calls its plugs
+var secret = { key: '', account: '', names: {}, pending: {}, hubs: {} };   // names: what the Meross account calls its plugs
 var plugs = [];
 var outlets = [];
 var journal = [];
@@ -52,6 +60,11 @@ var RECALL_MS = 60000;           // what the window handed over before a Save is
 var login = { busy: false, error: null };
 var scan = { running: false, prefix: '', done: 0, found: [], error: null, count: 0 };
 var probe = { ip: '', busy: false, result: null };
+var link = { kind: '', busy: false, error: null };   // connecting a hub
+var hubLists = {};                                   // what a hub has to offer: { id: { rev, items } }
+var refused = {};                                    // hubs that turned their token down: not asked again until it is replaced
+var hubBusy = {};
+var wemoPorts = {};
 
 /* ---------- small helpers ---------- */
 
@@ -132,6 +145,25 @@ function privateIp(text) {
   return home ? p.join('.') : '';
 }
 
+/** The address of a hub on the home network ("192.168.1.20", "homeassistant.local:8123"), or ''. */
+function hubBase(text, port) {
+  var m = HUB_RE.exec(String(text || '').trim());
+  if (!m) return '';
+  var name = m[2].toLowerCase();
+  var home = /^[0-9.]+$/.test(name) ? privateIp(name) : /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(name) && (name.indexOf('.') < 0 || /\.(local|lan|home|internal|home\.arpa)$/.test(name));
+  return home ? (m[1] || 'http').toLowerCase() + '://' + name + ':' + (m[3] || port) : '';
+}
+
+/** A number that stands for a name: outlets are numbered. */
+function numberOf(text) {
+  var h = 2166136261;
+  for (var i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+  }
+  return h;
+}
+
 function mask(email) {
   var at = String(email).indexOf('@');
   return at < 1 ? '' : email.charAt(0) + '•••' + email.slice(at);
@@ -181,11 +213,14 @@ function codes(list) {
   return out.slice(0, 12);
 }
 
-function cleanOutlet(o, index) {
+function cleanOutlet(o, index, hub) {
   o = o || {};
   var ch = Math.floor(Number(o.ch));
   if (!(ch >= 0 && ch <= 32)) ch = index;
-  return {
+  var ref = hub ? String(o.ref || '') : '';
+  if (hub && !hub.ref.test(ref)) return null;
+  if (hub) ch = hub.number(ref);
+  var clean = {
     ch: ch,
     name: String(o.name || 'Outlet ' + ch).slice(0, 40),
     icon: String(o.icon || '').replace(/[^a-z]/g, '').slice(0, 12),
@@ -198,6 +233,8 @@ function cleanOutlet(o, index) {
     resume: oneOf(o.resume, ['on', 'off']),
     end: oneOf(o.end, ['on', 'off'])
   };
+  if (hub) clean.ref = ref;
+  return clean;
 }
 
 function cleanPlug(p) {
@@ -205,13 +242,14 @@ function cleanPlug(p) {
   var id = String(p.id || '').toLowerCase();
   var kind = String(p.kind || '');
   if (!ID_RE.test(id) || !DRIVERS.hasOwnProperty(kind)) return null;
+  var hub = DRIVERS[kind].hub;
   var plug = {
     id: id,
     kind: kind,
     name: String(p.name || 'Smart plug').slice(0, 60),
     model: String(p.model || '').slice(0, 30),
     ip: privateIp(p.ip),
-    outlets: (Array.isArray(p.outlets) ? p.outlets : []).slice(0, 16).map(cleanOutlet)
+    outlets: (Array.isArray(p.outlets) ? p.outlets : []).slice(0, hub ? 32 : 16).map(function (o, i) { return cleanOutlet(o, i, hub); }).filter(Boolean)
   };
   if (kind === 'shelly') plug.gen = Number(p.gen) >= 2 ? 2 : 1;
   if (kind === 'http') {
@@ -220,7 +258,7 @@ function cleanPlug(p) {
     if (!plug.http.on || !plug.http.off) return null;
     plug.ip = privateIp(URL_RE.exec(plug.http.on)[1]);
   }
-  return plug.ip ? plug : null;
+  return plug.ip || hub ? plug : null;
 }
 
 function buildInitialConfig(raw) {
@@ -231,7 +269,7 @@ function buildInitialConfig(raw) {
   var kept = null;
   try { kept = storage ? storage.get() : null; } catch (e) {}
   kept = kept || {};
-  secret = { key: kept.key || '', account: kept.account || '', names: kept.names || {}, pending: kept.pending || {} };
+  secret = { key: kept.key || '', account: kept.account || '', names: kept.names || {}, pending: kept.pending || {}, hubs: kept.hubs || {} };
   pendingSaved = JSON.stringify(secret.pending);
   var recall = kept.recall && Date.now() - kept.recall.at < RECALL_MS ? kept.recall : null;
   journal = recall ? recall.journal : [];
@@ -254,10 +292,10 @@ function build() {
   var now = Date.now();
   plugs = [];
   outlets = [];
-  cfg.plugs.forEach(function (p) {
-    var plug = { cfg: p, id: p.id, ip: p.ip, driver: DRIVERS[p.kind], blind: p.kind === 'http' && !p.http.state,
+  var add = function (p, list) {
+    var plug = { cfg: p, id: p.id, ip: p.ip, driver: DRIVERS[p.kind], blind: p.kind === 'http' && !p.http.state, asked: null,
                  busy: false, verified: false, reachable: null, ms: null, error: null, nextPoll: 0, used: false, outlets: [] };
-    p.outlets.forEach(function (c) {
+    list.forEach(function (c) {
       var triggers = function (list) { return list.map(function (t) { return { text: t, words: words(t) }; }); };
       var o = { id: p.id.slice(-12) + '-' + c.ch, plug: plug, cfg: c, ch: c.ch, on: null, want: null, why: '', tries: 0, retryAt: 0,
                 offAt: null, offLine: null, offWhy: '', by: '', changedAt: null, error: null, shown: null,
@@ -275,6 +313,11 @@ function build() {
       }
     });
     plugs.push(plug);
+  };
+  cfg.plugs.forEach(function (p) {
+    // Behind a hub every outlet is a device of its own: a slow or missing one doesn't hold the others back.
+    if (DRIVERS[p.kind].hub) p.outlets.forEach(function (c) { if (c.use) add(p, [c]); });
+    else add(p, p.outlets);
   });
   announce(now);
 }
@@ -287,13 +330,13 @@ function saveSecret() {
 
 /* ---------- talking to a plug ---------- */
 
-/** One web request. callback(status, answer as JSON or null, answer as text); status 0: nobody there. */
+/** One web request. callback(status, answer as JSON or null, answer as text); status 0: nobody there; -2: somebody is, with nothing at that port. */
 function web(request, callback) {
   var http = host('http');
   var sent = http && http.request(request, function (r) {
     var json = null;
     try { json = JSON.parse(r.body); } catch (e) {}
-    callback(r.status || 0, json && typeof json === 'object' ? json : null, String(r.body || ''));
+    callback(r.status || (/refused/i.test(r.error || '') ? -2 : 0), json && typeof json === 'object' ? json : null, String(r.body || ''));
   });
   if (!sent) callback(-1, null, '');
 }
@@ -302,8 +345,8 @@ function get(url, timeoutMs, callback) { web({ url: url, timeoutMs: timeoutMs },
 
 /** What went wrong with a request that didn't bring what it should. */
 function trouble(status) {
-  if (status < 0) return { code: 'host', text: 'ncSender can’t send web requests for this plugin' };
-  if (!status) return { code: 'silent', text: 'No answer' };
+  if (status === -1) return { code: 'host', text: 'ncSender can’t send web requests for this plugin' };
+  if (status <= 0) return { code: status ? 'closed' : 'silent', text: 'No answer' };
   if (status === 401) return { code: 'password', text: 'This plug is protected by a password, which Smart Outlets can’t use yet' };
   if (status >= 400) return { code: 'refused', text: 'The plug refused (HTTP ' + status + ')' };
   return { code: 'other', text: 'Something else answers at this address' };
@@ -330,13 +373,17 @@ var NOTHING = { code: 'none', text: 'It has no outlet to switch' };
  *   find(ip, timeoutMs, callback)   callback(device or null, whether anybody answered)
  *   read(plug, callback)            callback(error, id of the plug that answered, { channel: on })
  *   set(plug, channel, on, callback)   callback(error)
+ * A hub also has:
+ *   hub: { ref, number }            what its devices are called, and the number that stands for one
+ *   connect(request, callback)      callback(error text, id, { base, token })
+ *   list(id, callback)              callback(error, name, [[ref, name, model], ...])
  */
 var DRIVERS = {
 
   // http://<ip>/config, every message signed with the account's key. A plug says who it is even
   // when it refuses the signature.
   meross: {
-    ask: function (ip, method, namespace, payload, timeoutMs, callback) {
+    ask: function (ip, key, method, namespace, payload, timeoutMs, callback) {
       var id = randomHex(32);
       var ts = Math.floor(Date.now() / 1000);
       web({
@@ -346,7 +393,7 @@ var DRIVERS = {
         timeoutMs: timeoutMs,
         body: JSON.stringify({
           header: { from: '/app/ncsender/subscribe', messageId: id, method: method, namespace: namespace, payloadVersion: 1,
-                    timestamp: ts, sign: md5(id + secret.key + ts) },
+                    timestamp: ts, sign: md5(id + key + ts) },
           payload: payload
         })
       }, function (status, answer) {
@@ -356,7 +403,7 @@ var DRIVERS = {
         var problem = answer.payload && answer.payload.error;
         if (!problem) return callback(null, answer.payload || {}, uuid);
         callback(Number(problem.code) !== 5001 ? { code: 'refused', text: 'The plug refused (' + problem.code + ')' }
-          : { code: 'key', text: secret.key ? 'The plug refused the key. Sign in to Meross again' : 'Sign in to Meross to use this plug' }, null, uuid);
+          : { code: 'key', text: key ? 'The plug refused the key. Sign in to Meross again' : 'Sign in to Meross to use this plug' }, null, uuid);
       });
     },
     toggles: function (payload) {
@@ -364,27 +411,35 @@ var DRIVERS = {
       return Array.isArray(t) ? t : t ? [t] : [];
     },
     find: function (ip, timeoutMs, callback) {
-      this.ask(ip, 'GET', 'Appliance.System.All', {}, timeoutMs, function (error, payload, uuid) {
-        if (!uuid) return callback(null, !!error && error.code !== 'silent');
-        var known = secret.names[uuid] || {};
-        var name = known.name || 'Meross plug ' + uuid.slice(-4);
-        if (error) return callback(device('meross', uuid, ip, name, known.type, [], error), true);
-        var hardware = (payload.all && payload.all.system && payload.all.system.hardware) || {};
-        // Only plugs and switches: a Meross garage door opener also answers here.
-        var list = /^ms[sp]/i.test(hardware.type || '') ? DRIVERS.meross.toggles(payload).map(function (t) { return Number(t.channel); }) : [];
-        if (list.length > 1) list = list.filter(function (ch) { return ch > 0; });   // channel 0 is all of them at once
-        callback(device('meross', uuid, ip, name, hardware.type, list.map(function (ch) { return [ch, (known.outlets || [])[ch]]; }), list.length ? null : NOTHING), true);
-      });
+      var ask = function (key, seen) {
+        DRIVERS.meross.ask(ip, key, 'GET', 'Appliance.System.All', {}, timeoutMs, function (error, payload, uuid) {
+          if (!uuid) return seen ? callback(seen, true) : callback(null, !!error && error.code !== 'silent' && error.code !== 'closed', !!error && error.code === 'closed');
+          var known = secret.names[uuid] || {};
+          if (error) {
+            var d = seen || device('meross', uuid, ip, known.name || 'Meross plug ' + uuid.slice(-4), known.type, [], error);
+            // Refoss's plugs come from the same maker and are signed with an empty key.
+            return key && error.code === 'key' ? ask('', d) : callback(d, true);
+          }
+          var type = String((payload.all && payload.all.system && payload.all.system.hardware && payload.all.system.hardware.type) || '');
+          var refoss = /^r\d/i.test(type);
+          // Only plugs and switches: a Meross garage door opener also answers here.
+          var list = refoss || /^ms[sp]/i.test(type) ? DRIVERS.meross.toggles(payload).map(function (t) { return Number(t.channel); }) : [];
+          if (list.length > 1) list = list.filter(function (ch) { return ch > 0; });   // channel 0 is all of them at once
+          callback(device(key ? 'meross' : 'refoss', uuid, ip, known.name || (refoss ? 'Refoss' : 'Meross') + ' plug ' + uuid.slice(-4), type,
+            list.map(function (ch) { return [ch, (known.outlets || [])[ch]]; }), list.length ? null : NOTHING), true);
+        });
+      };
+      ask(secret.key, null);
     },
     read: function (plug, callback) {
-      this.ask(plug.ip, 'GET', 'Appliance.System.All', {}, LOCAL_TIMEOUT_MS, function (error, payload, uuid) {
+      DRIVERS.meross.ask(plug.ip, plug.cfg.kind === 'refoss' ? '' : secret.key, 'GET', 'Appliance.System.All', {}, LOCAL_TIMEOUT_MS, function (error, payload, uuid) {
         var on = {};
         DRIVERS.meross.toggles(payload).forEach(function (t) { on[t.channel] = Number(t.onoff) === 1; });
         callback(error, uuid, on);
       });
     },
     set: function (plug, ch, on, callback) {
-      this.ask(plug.ip, 'SET', 'Appliance.Control.ToggleX', { togglex: { channel: ch, onoff: on ? 1 : 0 } }, LOCAL_TIMEOUT_MS, callback);
+      DRIVERS.meross.ask(plug.ip, plug.cfg.kind === 'refoss' ? '' : secret.key, 'SET', 'Appliance.Control.ToggleX', { togglex: { channel: ch, onoff: on ? 1 : 0 } }, LOCAL_TIMEOUT_MS, callback);
     }
   },
 
@@ -489,11 +544,294 @@ var DRIVERS = {
         callback(status >= 200 && status <= 299 ? null : trouble(status));
       });
     }
+  },
+
+  // https://api-documentation.homewizard.com/docs/v1. The plug answers only with "Local API" on in its app.
+  homewizard: {
+    find: function (ip, timeoutMs, callback) {
+      get('http://' + ip + '/api', timeoutMs, function (status, me) {
+        if (me && me.error && Number(me.error.id) === 202) return callback(device('homewizard', '', ip, 'HomeWizard', '', [], { code: 'off', text: 'Turn on “Local API” for it in the HomeWizard app, then try again' }), true);
+        var id = me && /^HWE-/.test(me.product_type || '') ? macOf(me.serial) : '';
+        if (!id) return callback(null, status > 0);
+        var plug = me.product_type === 'HWE-SKT';
+        callback(device('homewizard', id, ip, 'HomeWizard plug ' + id.slice(-4), me.product_type, plug ? [[1, '']] : [], plug ? null : NOTHING), true);
+      });
+    },
+    read: function (plug, callback) {
+      get('http://' + plug.ip + '/api', LOCAL_TIMEOUT_MS, function (status, me) {
+        var id = me ? macOf(me.serial) : '';
+        if (!id) return callback(trouble(status), '', {});
+        get('http://' + plug.ip + '/api/v1/state', LOCAL_TIMEOUT_MS, function (status, state) {
+          var known = status === 200 && state && typeof state.power_on === 'boolean';
+          callback(known ? null : trouble(status), id, known ? { 1: state.power_on } : {});
+        });
+      });
+    },
+    set: function (plug, ch, on, callback) {
+      web({ url: 'http://' + plug.ip + '/api/v1/state', method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ power_on: on }), timeoutMs: LOCAL_TIMEOUT_MS }, function (status, answer) {
+        if (status === 200 && answer && answer.power_on === on) return callback(null);
+        callback(status > 0 ? { code: 'refused', text: 'The plug refused. Is its switch lock on in the HomeWizard app?' } : trouble(status));
+      });
+    }
+  },
+
+  // Belkin WeMo: UPnP, on a port that changes when the plug restarts. As pywemo does it.
+  wemo: {
+    tag: function (text, name) {
+      var m = new RegExp('<' + name + '>([^<]*)</' + name + '>').exec(text);
+      return m ? m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, '\'').replace(/&amp;/g, '&').trim() : '';
+    },
+    // callback(its description, trouble)
+    describe: function (ip, timeoutMs, callback) {
+      var ports = [49153, 49152, 49154, 49155];
+      if (wemoPorts[ip]) ports = [wemoPorts[ip]].concat(ports.filter(function (p) { return p !== wemoPorts[ip]; }));
+      var next = function (i) {
+        get('http://' + ip + ':' + ports[i] + '/setup.xml', timeoutMs, function (status, json, text) {
+          if (status === 200 && /urn:Belkin:/.test(text)) {
+            wemoPorts[ip] = ports[i];
+            return callback(text, null);
+          }
+          if (!status || i === ports.length - 1) return callback('', trouble(status));
+          next(i + 1);
+        });
+      };
+      next(0);
+    },
+    act: function (ip, action, inside, callback) {
+      var service = 'urn:Belkin:service:basicevent:1';
+      web({
+        url: 'http://' + ip + ':' + wemoPorts[ip] + '/upnp/control/basicevent1', method: 'POST', timeoutMs: LOCAL_TIMEOUT_MS,
+        headers: { 'Content-Type': 'text/xml', SOAPACTION: '"' + service + '#' + action + '"' },
+        body: '<?xml version="1.0" encoding="utf-8"?>\n<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">\n<s:Body>\n<u:' +
+          action + ' xmlns:u="' + service + '">\n' + inside + '\n</u:' + action + '>\n</s:Body>\n</s:Envelope>'
+      }, function (status, json, text) { callback(status === 200 && text.indexOf(action + 'Response') >= 0 ? null : trouble(status), DRIVERS.wemo.tag(text, 'BinaryState')); });
+    },
+    find: function (ip, timeoutMs, callback) {
+      this.describe(ip, timeoutMs, function (text, error) {
+        var id = macOf(DRIVERS.wemo.tag(text, 'macAddress'));
+        if (!id) return callback(null, !!text || error.code === 'other' || error.code === 'refused');
+        var plug = /uuid:(Socket|Insight|OutdoorPlug|Lightswitch)/i.test(DRIVERS.wemo.tag(text, 'UDN'));
+        callback(device('wemo', id, ip, DRIVERS.wemo.tag(text, 'friendlyName') || 'WeMo ' + id.slice(-4), DRIVERS.wemo.tag(text, 'modelName'), plug ? [[1, '']] : [], plug ? null : NOTHING), true);
+      });
+    },
+    read: function (plug, callback) {
+      this.describe(plug.ip, LOCAL_TIMEOUT_MS, function (text, error) {
+        var id = macOf(DRIVERS.wemo.tag(text, 'macAddress'));
+        if (!id) return callback(error || trouble(200), '', {});
+        DRIVERS.wemo.act(plug.ip, 'GetBinaryState', '', function (error, state) {
+          var known = /^\d/.test(state);   // an Insight adds more after a "|", and says 8 for on with nothing running
+          callback(error || (known ? null : trouble(200)), id, known ? { 1: state.charAt(0) !== '0' } : {});
+        });
+      });
+    },
+    set: function (plug, ch, on, callback) {
+      this.act(plug.ip, 'SetBinaryState', '<BinaryState>' + (on ? 1 : 0) + '</BinaryState>', callback);   // it says "Error" when it already was
+    }
+  },
+
+  // https://developers.home-assistant.io/docs/api/rest
+  ha: {
+    hub: { ref: /^(switch|input_boolean|light|fan)\.[a-z0-9_]{1,100}$/, number: numberOf },
+    ask: function (hub, path, body, callback) {
+      web({ url: hub.base + '/api/' + path, method: body ? 'POST' : 'GET', timeoutMs: body ? SLOW_TIMEOUT_MS : LOCAL_TIMEOUT_MS * 2,
+            headers: { Authorization: 'Bearer ' + hub.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }, callback);
+    },
+    find: function (ip, timeoutMs, callback) {
+      get('http://' + ip + ':8123/manifest.json', timeoutMs, function (status, me) {
+        if (!me || me.name !== 'Home Assistant') return callback(null, status > 0);
+        callback(hubDevice('ha', HA_ID, ip, 'Home Assistant', ''), true);
+      });
+    },
+    connect: function (req, callback) {
+      var hub = { kind: 'ha', base: hubBase(req.address, 8123), token: String(req.token || '').trim() };
+      if (!hub.base) return callback('Enter Home Assistant’s address on your network, for example 192.168.1.20 or homeassistant.local');
+      if (!/^[\w.-]{20,2000}$/.test(hub.token)) return callback('That isn’t an access token. Copy the whole token from Home Assistant');
+      this.ask(hub, 'states', null, function (status, all) {
+        if (status === 401 || status === 403) return callback('Home Assistant refused this token. Create a new one and paste it whole');
+        if (status <= 0) return callback('No answer from ' + hub.base.replace(/^https?:\/\//, ''));
+        if (!Array.isArray(all)) return callback('Something else answers at this address');
+        callback('', HA_ID, hub);
+      });
+    },
+    list: function (id, callback) {
+      this.ask(secret.hubs[id], 'states', null, function (status, all) {
+        if (status !== 200 || !Array.isArray(all)) return callback(hubTrouble(id, status));
+        callback(null, 'Home Assistant', all.filter(function (s) { return s && DRIVERS.ha.hub.ref.test(s.entity_id || ''); }).map(function (s) {
+          return [s.entity_id, (s.attributes && s.attributes.friendly_name) || s.entity_id, s.entity_id];
+        }));
+      });
+    },
+    read: function (plug, callback) {
+      var ref = plug.outlets[0].cfg.ref;
+      this.ask(secret.hubs[plug.id], 'states/' + ref, null, function (status, s) {
+        if (status === 404 && s && s.message) return callback({ code: 'gone', text: 'Home Assistant no longer has this device' }, plug.id, {});
+        if (status !== 200 || !s || s.entity_id !== ref) return callback(hubTrouble(plug.id, status), plug.id, {});
+        if (s.state === 'unavailable') return callback({ code: 'gone', text: 'Home Assistant can’t reach this device' }, plug.id, {});
+        callback(null, plug.id, s.state === 'on' || s.state === 'off' ? settled(plug, s.state === 'on') : {});
+      });
+    },
+    set: function (plug, ch, on, callback) {
+      var ref = plug.outlets[0].cfg.ref;
+      this.ask(secret.hubs[plug.id], 'services/' + ref.split('.')[0] + '/turn_' + (on ? 'on' : 'off'), { entity_id: ref }, function (status) {
+        if (status !== 200) return callback(hubTrouble(plug.id, status));
+        plug.asked = { on: on, until: Date.now() + SETTLE_MS };
+        // It says yes even for a device it can't reach.
+        DRIVERS.ha.read(plug, function (error) {
+          if (error) plug.asked = null;
+          callback(error);
+        });
+      });
+    }
+  },
+
+  // https://developers.meethue.com/develop/hue-api: the plugs of a Hue bridge.
+  hue: {
+    hub: { ref: /^\d{1,5}$/, number: Number },
+    problem: function (answer) { return Array.isArray(answer) && answer[0] && answer[0].error ? answer[0].error : null; },
+    ask: function (hub, path, callback) { get(hub.base + '/api/' + hub.token + '/' + path, LOCAL_TIMEOUT_MS, callback); },
+    who: function (base, timeoutMs, callback) {
+      get(base + '/api/config', timeoutMs, function (status, me) {
+        callback(me && me.bridgeid ? macOf(String(me.bridgeid).replace(/^(.{6})fffe/i, '$1')) : '', me, status);
+      });
+    },
+    find: function (ip, timeoutMs, callback) {
+      this.who('http://' + ip, timeoutMs, function (id, me, status) {
+        if (!id) return callback(null, status > 0);
+        var hub = secret.hubs[id];
+        if (hub && hub.base !== 'http://' + ip + ':80') {   // the same bridge at a new address
+          hub.base = 'http://' + ip + ':80';
+          saveSecret();
+        }
+        callback(hubDevice('hue', id, ip, me.name || 'Hue bridge', me.modelid), true);
+      });
+    },
+    connect: function (req, callback) {
+      var base = hubBase(req.address, 80);
+      if (!base) return callback('Enter the bridge’s address on your network, for example 192.168.1.30');
+      this.who(base, LOCAL_TIMEOUT_MS, function (id, me, status) {
+        if (!id) return callback(status <= 0 ? 'No answer from this address' : 'Something else answers at this address');
+        web({ url: base + '/api', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ devicetype: 'smart_outlets#ncsender' }), timeoutMs: LOCAL_TIMEOUT_MS }, function (status, answer) {
+          var given = Array.isArray(answer) && answer[0] && answer[0].success;
+          if (given && /^[\w-]{10,100}$/.test(given.username || '')) return callback('', id, { kind: 'hue', base: base, token: given.username });
+          var problem = DRIVERS.hue.problem(answer);
+          callback(problem && Number(problem.type) === 101 ? 'Press the round button on the bridge, then click Connect within 30 seconds' : 'The bridge refused');
+        });
+      });
+    },
+    list: function (id, callback) {
+      this.ask(secret.hubs[id], 'lights', function (status, all) {
+        if (status !== 200 || !all || Array.isArray(all)) return callback(hubTrouble(id, DRIVERS.hue.problem(all) ? 401 : status));
+        callback(null, '', Object.keys(all).filter(function (n) { return /plug-in/i.test(all[n].type || ''); }).map(function (n) { return [n, all[n].name || 'Hue plug ' + n, all[n].modelid || '']; }));
+      });
+    },
+    read: function (plug, callback) {
+      this.ask(secret.hubs[plug.id], 'lights/' + plug.outlets[0].cfg.ref, function (status, light) {
+        var problem = DRIVERS.hue.problem(light);
+        if (problem && Number(problem.type) === 3) return callback({ code: 'gone', text: 'The bridge no longer has this plug' }, plug.id, {});
+        if (status !== 200 || !light || !light.state) return callback(hubTrouble(plug.id, problem && Number(problem.type) === 1 ? 401 : status), plug.id, {});
+        if (light.state.reachable === false) return callback({ code: 'gone', text: 'The bridge can’t reach this plug' }, plug.id, {});
+        callback(null, plug.id, settled(plug, light.state.on === true));
+      });
+    },
+    set: function (plug, ch, on, callback) {
+      var hub = secret.hubs[plug.id];
+      web({ url: hub.base + '/api/' + hub.token + '/lights/' + plug.outlets[0].cfg.ref + '/state', method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: on }), timeoutMs: LOCAL_TIMEOUT_MS }, function (status, answer) {
+        var done = status === 200 && Array.isArray(answer) && answer[0] && answer[0].success;
+        if (done) plug.asked = { on: on, until: Date.now() + SETTLE_MS };
+        var problem = DRIVERS.hue.problem(answer);
+        callback(done ? null : hubTrouble(plug.id, problem && Number(problem.type) === 1 ? 401 : status));
+      });
+    }
   }
 };
+DRIVERS.refoss = { find: function (ip, timeoutMs, callback) { callback(null, false); }, read: DRIVERS.meross.read, set: DRIVERS.meross.set };
+
+/* ---------- hubs ---------- */
+
+var HUB_NAME = { ha: 'Home Assistant', hue: 'The bridge' };
+
+function hubDevice(kind, id, ip, name, model) {
+  var known = hubLists[id];
+  var d = device(kind, id, ip, name, model, [], secret.hubs[id] ? null : { code: 'connect', text: 'Connect it to pick its devices' });
+  d.rev = known ? known.rev : 0;
+  return d;
+}
+
+function hubTrouble(id, status) {
+  var kind = (secret.hubs[id] || {}).kind;
+  if (status === 401 || status === 403) {
+    refused[id] = true;
+    return { code: 'connect', text: HUB_NAME[kind] + ' turned the plugin down. Connect it again' };
+  }
+  if (status >= 400) return { code: 'refused', text: HUB_NAME[kind] + ' refused (HTTP ' + status + ')' };
+  return trouble(status);
+}
+
+/** A hub may tell the old state for a moment after switching. */
+function settled(plug, on) {
+  if (plug.asked && (plug.asked.on === on || Date.now() >= plug.asked.until)) plug.asked = null;
+  var out = {};
+  out[plug.outlets[0].ch] = plug.asked ? plug.asked.on : on;
+  return out;
+}
+
+/** Why a hub can't be asked anything, or null. Asking with a refused token would only fill its log with failed sign-ins. */
+function hubClosed(plug) {
+  if (!plug.driver.hub) return null;
+  if (!secret.hubs[plug.id]) return { code: 'connect', text: 'Connect it under Plugs' };
+  return refused[plug.id] ? { code: 'connect', text: HUB_NAME[plug.cfg.kind] + ' turned the plugin down. Connect it again' } : null;
+}
+
+function connect(req) {
+  var kind = String(req.kind || '');
+  if (link.busy || !DRIVERS.hasOwnProperty(kind) || !DRIVERS[kind].hub) return;
+  var mine = link = { kind: kind, busy: true, error: null };
+  DRIVERS[kind].connect(req, function (error, id, hub) {
+    mine.busy = false;
+    mine.error = error || null;
+    if (error) return;
+    secret.hubs[id] = hub;
+    delete refused[id];
+    if (!saveSecret()) mine.error = 'Connected, but ncSender couldn’t keep it';
+    plugs.forEach(function (p) { if (p.id === id) { p.nextPoll = 0; p.verified = false; } });
+    listHub(id);
+  });
+}
+
+function forget(id) {
+  delete secret.hubs[id];
+  delete hubLists[id];
+  delete refused[id];
+  scan.found = scan.found.filter(function (d) { return d.id !== id; });
+  saveSecret();
+  plugs.forEach(function (p) { if (p.id === id) { p.nextPoll = 0; p.verified = false; } });
+}
+
+/** What a hub has to offer. Home Assistant's answer can be large, so not while a job runs. */
+function listHub(id) {
+  var hub = secret.hubs[id];
+  if (!hub || refused[id] || machine.job === 'running') return;
+  DRIVERS[hub.kind].list(id, function (error, name, items) {
+    if (error) return;
+    items.sort(function (a, b) { return String(a[1]).toLowerCase() < String(b[1]).toLowerCase() ? -1 : 1; });
+    hubLists[id] = { rev: Date.now(), items: items.slice(0, 1000).map(function (i) {
+      return { ch: DRIVERS[hub.kind].hub.number(i[0]), ref: i[0], name: String(i[1]).slice(0, 40), model: String(i[2]).slice(0, 110) };
+    }) };
+    var old = scan.found.filter(function (d) { return d.id === id; })[0];
+    found(hubDevice(hub.kind, id, hub.base.replace(/^https?:\/\//, '').replace(/:(80|8123)$/, ''), name || (old && old.name) || 'Hue bridge', old ? old.model : ''));
+  });
+}
 
 function readPlug(plug, then) {
   if (plug.busy) return;
+  var closed = hubClosed(plug);
+  if (closed) {
+    plug.verified = plug.reachable = false;
+    plug.error = closed;
+    plug.nextPoll = Date.now() + POLL_LOST_MS;
+    if (then) then(closed);
+    return;
+  }
   plug.busy = true;
   var started = Date.now();
   plug.driver.read(plug, function (error, id, on) {
@@ -512,6 +850,30 @@ function readPlug(plug, then) {
     }
     if (then) then(error);
     pump(plug);
+  });
+}
+
+/**
+ * A hub gets one question at a time. When it is the hub itself that fails, that is the answer
+ * for all its outlets: a token it turns down is not tried once per outlet, which could get this
+ * computer banned.
+ */
+function pollHub(id) {
+  if (hubBusy[id]) return;
+  var now = Date.now();
+  var mine = plugs.filter(function (p) { return p.id === id && p.used; });
+  var due = mine.filter(function (p) { return !p.busy && now >= p.nextPoll; })[0];
+  if (!due) return;
+  hubBusy[id] = true;
+  readPlug(due, function (error) {
+    hubBusy[id] = false;
+    if (error && error.code !== 'gone') mine.forEach(function (p) {
+      if (p === due || p.busy) return;
+      p.verified = p.reachable = false;
+      p.error = error;
+      p.nextPoll = due.nextPoll;
+    });
+    pollHub(id);
   });
 }
 
@@ -629,7 +991,7 @@ function failed(o, error) {
   show(o, true);
   if (host('showNotice')) {
     pluginContext.showNotice(o.cfg.name + ' was not switched ' + (on ? 'on' : 'off'), error.text + '.',
-      { Plug: o.plug.cfg.name, Address: o.plug.ip, 'Asked by': o.why });
+      { Plug: o.plug.cfg.name, Address: o.plug.ip || (o.plug.cfg.kind === 'ha' ? o.cfg.ref : 'Hue ' + o.cfg.ref), 'Asked by': o.why });
   }
 }
 
@@ -665,7 +1027,8 @@ function tick() {
   });
   plugs.forEach(function (p) {
     pump(p);
-    if (p.used && !p.blind && !p.busy && now >= p.nextPoll) readPlug(p);
+    if (p.driver.hub) pollHub(p.id);
+    else if (p.used && !p.blind && !p.busy && now >= p.nextPoll) readPlug(p);
   });
   if (now - lastAnnounced >= ANNOUNCE_MS) announce(now);
   keepPending();
@@ -806,22 +1169,33 @@ function signIn(email, password, base, hops) {
 /* ---------- finding plugs ---------- */
 
 /**
- * Who is at this address? Meross goes first: its plugs answer nothing else, so for them the
- * other questions look like nobody is home. In a search, silence to the first question ends it.
+ * Who is at this address? callback(device or null, whether anybody answered)
+ * Meross goes first: its plugs answer nothing else, so for them the other questions look like
+ * nobody is home. In a search, silence to the first question ends it; a closed door means a
+ * device without a web page, which WeMo and Home Assistant are.
  */
 function whoIs(ip, timeoutMs, searching, callback) {
-  var order = ['meross', 'shelly', 'tasmota'];
   var heard = false;
-  var next = function (i) {
-    if (i === order.length) return callback(null, heard);
-    DRIVERS[order[i]].find(ip, timeoutMs, function (device, answered) {
-      heard = heard || answered;
-      if (device) callback(device, true);
-      else if (searching && !heard) callback(null, false);
-      else next(i + 1);
-    });
+  var chain = function (order, then) {
+    var silent = 0;
+    var next = function (i) {
+      // Whoever has a web page answers one of the first two with something.
+      if (i === order.length || (silent === 2 && !heard)) return then(null);
+      DRIVERS[order[i]].find(ip, timeoutMs, function (device, answered, closed) {
+        heard = heard || answered;
+        if (!answered) silent++;
+        if (device) return then(device);
+        if (searching && i === 0 && !heard && order[0] === 'meross') return then(null, closed);
+        next(i + 1);
+      });
+    };
+    next(0);
   };
-  next(0);
+  var web80 = ['meross', 'shelly', 'tasmota', 'homewizard', 'hue'];
+  chain(web80, function (device, closed) {
+    if (device || (searching && !heard && !closed)) return callback(device, heard || !!device);
+    chain(['wemo', 'ha'], function (device) { callback(device, heard || !!device); });
+  });
 }
 
 function found(d) {
@@ -860,7 +1234,7 @@ function startProbe(text) {
   whoIs(ip, LOCAL_TIMEOUT_MS, false, function (d, heard) {
     mine.busy = false;
     if (!d) mine.result = { ok: false, text: heard ? 'Something answers there, but not a plug Smart Outlets knows' : 'No answer from ' + ip };
-    else if (d.problem && d.problem.code !== 'key') mine.result = { ok: false, text: d.name + ': ' + d.problem.text };
+    else if (d.problem && d.problem.code !== 'key' && d.problem.code !== 'connect') mine.result = { ok: false, text: d.name + ': ' + d.problem.text };
     else mine.result = { ok: true, text: 'Found ' + d.name };
     if (d) found(d);
   });
@@ -877,6 +1251,8 @@ function status(now) {
     signedIn: !!secret.key,
     account: secret.account,
     login: login,
+    link: link,
+    hubs: Object.keys(secret.hubs).map(function (id) { return { id: id, kind: secret.hubs[id].kind, address: secret.hubs[id].base.replace(/^http:\/\//, '').replace(/:80$/, ''), refused: !!refused[id] }; }),
     scan: scan,
     probe: probe,
     job: lastJob,
@@ -911,6 +1287,10 @@ function onRequest(req) {
     case 'switch':
       outlets.forEach(function (o) { if (o.id === req.id) set(o, !!req.on, 'By hand'); });
       break;
+    case 'connect': connect(req); break;
+    case 'forget': forget(String(req.id || '')); break;
+    case 'hubs': Object.keys(secret.hubs).forEach(listHub); break;
+    case 'list': return { id: req.id, items: (hubLists[req.id] || { items: [] }).items };
     case 'scan': startScan(req.network); break;
     case 'probe': startProbe(req.ip); break;
     case 'announce': announce(now); break;

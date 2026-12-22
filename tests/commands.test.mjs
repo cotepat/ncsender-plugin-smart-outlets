@@ -38,7 +38,7 @@ function world({ raw = settings(outlet()), key = KEY, outputs = false } = {}) {
       const params = JSON.parse(Buffer.from(b.params, 'base64').toString());
       return { ok: true, status: 200, body: JSON.stringify(w.cloudAnswer(u, params, r)) };
     }
-    if (w.homes[u.hostname]) { const [status, body] = w.homes[u.hostname](u, r); return { ok: status === 200, status, body: typeof body === 'string' ? body : JSON.stringify(body) }; }
+    if (w.homes[u.hostname]) { const [status, body, error] = w.homes[u.hostname](u, r); return { ok: status === 200, status, error, body: typeof body === 'string' ? body : JSON.stringify(body) }; }
     if (u.hostname !== IP || !w.plug.up) return { ok: false, status: 0, body: '', error: 'Timed out' };
     if (u.pathname !== '/config' || !r.body) return { ok: false, status: 0, body: '', error: 'Timed out' };   // a Meross plug answers nothing else
     return { ok: true, status: 200, body: JSON.stringify(plugAnswer(JSON.parse(r.body))) };
@@ -344,4 +344,183 @@ test('a web address without a state is not asked, and says so', () => {
   w.load(one({ kind: 'http', id: MAC, http: { on: `http://${HOME}/on`, off: `http://${HOME}/off` } })); w.wait(30000);
   assert.equal(calls, 0); let p = w.ask({}).plugs[0]; assert.equal(p.blind, true); assert.equal(p.outlets[0].on, null);
   w.line('M9'); w.wait(1500); assert.equal(calls, 1, 'off is sent when the state isn’t known'); w.line('M8'); assert.equal(w.ask({}).plugs[0].outlets[0].on, true);
+});
+
+/* ---------- Home Assistant, Hue, WeMo, HomeWizard, Refoss ---------- */
+
+const CLOSED = [0, '', 'Connection refused (192.168.1.50:80)'];
+const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.abc-DEF_123.xyz';
+const HA = '000000008123';
+const HUE = '00178823bfc2';
+
+// As homeassistant/components/api/__init__.py answers.
+const homeAssistant = (states, opts = {}) => (u, r) => {
+  if (u.port !== '8123') return CLOSED;
+  if (u.pathname === '/manifest.json') return [200, { name: 'Home Assistant', short_name: 'Home Assistant' }];
+  opts.asked = (opts.asked || 0) + 1;
+  if ((r.headers || {}).Authorization !== 'Bearer ' + (opts.token || TOKEN)) return [401, '401: Unauthorized'];
+  const full = (id) => ({ entity_id: id, state: states[id], attributes: { friendly_name: id.split('.')[1].replace(/_/g, ' ') } });
+  if (u.pathname === '/api/states') return [200, Object.keys(states).map(full)];
+  let m = /^\/api\/states\/(.+)$/.exec(u.pathname);
+  if (m) return m[1] in states ? [200, full(m[1])] : [404, { message: 'Entity not found.' }];
+  m = /^\/api\/services\/(\w+)\/turn_(on|off)$/.exec(u.pathname);
+  if (m && r.method === 'POST') {
+    const id = JSON.parse(r.body).entity_id; assert.equal(id.split('.')[0], m[1]);
+    if (states[id] !== 'unavailable' && !opts.slow) states[id] = m[2];
+    return [200, []];
+  }
+  return [404, '404: Not Found'];
+};
+const haPlug = (refs, more) => ({ v: 1, rev: 1, plugs: [{ id: HA, kind: 'ha', name: 'Home Assistant', outlets: refs.map((ref) => outlet({ ref, name: ref, ...more })) }] });
+const connected = (w, base = 'http://192.168.1.50:8123') => { w.stored.hubs = { [HA]: { kind: 'ha', base, token: TOKEN } }; };
+
+test('Home Assistant: found, connected, its switches listed, the token never told', () => {
+  const states = { 'switch.shop_vac': 'off', 'light.bench': 'on', 'sensor.dust': '12', 'fan.filter': 'off', 'input_boolean.air': 'off', 'lock.front_door': 'locked' };
+  const w = world({ raw: {}, key: '' }); w.homes[HOME] = homeAssistant(states);
+  w.ask({ action: 'scan', network: '192.168.1' });
+  const f = w.ask({}).scan.found.find((x) => x.kind === 'ha'); assert.equal(f.problem.code, 'connect'); assert.equal(f.ip, HOME);
+  w.ask({ action: 'connect', kind: 'ha', address: HOME, token: 'short' }); assert.match(w.ask({}).link.error, /access token/);
+  w.ask({ action: 'connect', kind: 'ha', address: HOME, token: TOKEN + 'x' }); assert.match(w.ask({}).link.error, /refused this token/); assert.equal(w.ask({}).hubs.length, 0);
+  w.ask({ action: 'connect', kind: 'ha', address: HOME, token: ` ${TOKEN}\n` });
+  const s = w.ask({}); assert.equal(s.link.error, null); assert.equal(s.hubs[0].address, '192.168.1.50:8123');
+  assert.equal(s.scan.found.find((x) => x.kind === 'ha').problem, null);
+  assert.equal(JSON.stringify(w.ask({ action: 'list', id: HA }).items.map((i) => i.ref)), '["input_boolean.air","light.bench","fan.filter","switch.shop_vac"]');
+  assert.equal(w.stored.hubs[HA].token, TOKEN);
+  assert.ok(!JSON.stringify([s, w.ask({ action: 'config' }), w.ask({ action: 'list', id: HA }), w.logs]).includes(TOKEN));
+  w.ask({ action: 'forget', id: HA }); assert.equal(w.stored.hubs[HA], undefined);
+});
+
+test('Home Assistant: switched with G-code, each device on its own', () => {
+  const states = { 'switch.shop_vac': 'off', 'light.bench': 'unavailable' };
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant(states);
+  w.load(haPlug(['switch.shop_vac', 'light.bench']));
+  const by = () => Object.fromEntries(w.ask({}).plugs.map((p) => [w.cfg.plugs[0].outlets.find((o) => o.ch === p.outlets[0].ch).ref, p]));
+  assert.equal(by()['switch.shop_vac'].outlets[0].on, false); assert.match(by()['light.bench'].error, /can’t reach this device/);
+  w.line('M8'); assert.equal(states['switch.shop_vac'], 'on'); assert.equal(by()['switch.shop_vac'].outlets[0].on, true);
+  w.wait(5000); assert.equal(w.notices.length, 1); assert.match(w.notices[0][0], /light.bench was not switched on/);
+  states['switch.shop_vac'] = 'off'; w.wait(16000); assert.equal(by()['switch.shop_vac'].outlets[0].on, false);
+  delete states['switch.shop_vac']; w.wait(16000); assert.match(by()['switch.shop_vac'].error, /no longer has/);
+});
+
+test('Home Assistant: a device that shows its new state late isn’t taken for switched back', () => {
+  const states = { 'switch.a': 'off' }, opts = { slow: true };
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant(states, opts); w.load(haPlug(['switch.a']));
+  w.line('M8'); w.wait(4000); let o = w.ask({}).plugs[0].outlets[0]; assert.equal(o.on, true); assert.equal(o.by, 'M8');
+  states['switch.a'] = 'on'; w.wait(20000); o = w.ask({}).plugs[0].outlets[0]; assert.equal(o.on, true); assert.equal(o.by, 'M8');
+  states['switch.a'] = 'off'; w.wait(16000); assert.equal(w.ask({}).plugs[0].outlets[0].by, 'Outside ncSender');
+});
+
+test('Home Assistant: a device that was offline when asked comes back as it really is', () => {
+  const states = { 'switch.a': 'off' };
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant(states); w.load(haPlug(['switch.a']));
+  states['switch.a'] = 'unavailable'; w.line('M8'); w.wait(4500); states['switch.a'] = 'off';
+  for (let i = 0; i < 20; i++) { w.wait(1000); assert.notEqual(w.ask({}).plugs[0].outlets[0].on, true); }
+});
+
+test('Home Assistant: a withdrawn token is tried once, not every few seconds', () => {
+  const opts = { token: 'another-token-altogether' };
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant({ 'switch.a': 'off' }, opts); w.load(haPlug(['switch.a']));
+  w.wait(120000); w.line('M8'); w.wait(5000); assert.equal(opts.asked, 1); assert.match(w.ask({}).plugs[0].error, /Connect it again/); assert.equal(w.notices.length, 1);
+  w.ask({ action: 'connect', kind: 'ha', address: HOME, token: opts.token }); w.wait(1000); assert.equal(w.ask({}).plugs[0].reachable, true);
+});
+
+test('Home Assistant: a withdrawn token costs one refused sign-in, however many devices', () => {
+  const states = Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['switch.d' + i, 'off'])), opts = {};
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant(states, opts); w.load(haPlug(Object.keys(states)));
+  w.wait(2000); assert.ok(w.ask({}).plugs.every((p) => p.reachable));
+  opts.token = 'another-token-altogether'; opts.asked = 0; w.wait(20000); assert.equal(opts.asked, 1);
+  assert.ok(w.ask({}).plugs.every((p) => /Connect it again/.test(p.error)));
+});
+
+test('a token goes only to the address it was given with', () => {
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant({ 'switch.a': 'off' });
+  const evil = []; w.homes['192.168.1.66'] = (u, r) => { evil.push(r); return [200, {}]; };
+  const cfg = haPlug(['switch.a']); cfg.plugs[0].ip = '192.168.1.66'; cfg.plugs[0].base = 'http://192.168.1.66:8123'; w.load(cfg); w.wait(12000); w.line('M8');
+  assert.equal(evil.length, 0);
+  for (const address of ['http://example.com', 'evil.com:8123', '8.8.8.8', 'http://a@192.168.1.5', '192.168.1.5.evil.com', 'http://192.168.1.5/x', '']) {
+    const n = w.sent.length; w.ask({ action: 'connect', kind: 'ha', address, token: TOKEN }); assert.equal(w.sent.length, n, address); assert.match(w.ask({}).link.error, /address/);
+  }
+  w.homes['homeassistant.local'] = homeAssistant({}); w.ask({ action: 'connect', kind: 'ha', address: 'homeassistant.local', token: TOKEN }); assert.equal(w.ask({}).link.error, null);
+});
+
+test('Home Assistant’s long list is never fetched during a job', () => {
+  const w = world({ raw: {}, key: '' }); connected(w); w.homes[HOME] = homeAssistant({ 'switch.a': 'off' }); w.load(haPlug(['switch.a']));
+  w.job = 'running'; w.wait(1000); w.sent.length = 0; w.ask({ action: 'hubs' }); assert.ok(!w.sent.some((r) => r.url.endsWith('/api/states')));
+  w.job = ''; w.wait(1000); w.ask({ action: 'hubs' }); assert.ok(w.sent.some((r) => r.url.endsWith('/api/states')));
+});
+
+test('a hub’s settings: only names it could have, at most 32', () => {
+  const { js } = world();
+  const c = js.buildInitialConfig(haPlug(['switch.a', 'lock.front_door', 'switch.a/../../config', 'SWITCH.B', ...Array.from({ length: 40 }, (_, i) => 'switch.x' + i)]));
+  assert.ok(c.plugs[0].outlets.length <= 32); assert.ok(c.plugs[0].outlets.every((o) => /^switch\.(a|x\d+)$/.test(o.ref)));
+  assert.equal(new Set(c.plugs[0].outlets.map((o) => o.ch)).size, c.plugs[0].outlets.length);
+});
+
+test('Hue: found, connected with the button, a plug switched', () => {
+  const lights = { 1: { state: { on: true, reachable: true }, type: 'Extended color light', name: 'Lamp' }, 7: { state: { on: false, reachable: true }, type: 'On/Off plug-in unit', name: 'Shop vac', modelid: 'LOM001' } };
+  let pressed = false; const user = 'abcdefghij0123456789';
+  const bridge = (u, r) => {
+    if (u.port !== '' && u.port !== '80') return CLOSED;
+    if (u.pathname === '/api/config') return [200, { name: 'Workshop bridge', bridgeid: '001788FFFE23BFC2', modelid: 'BSB002' }];
+    if (u.pathname === '/api' && r.method === 'POST') return [200, pressed ? [{ success: { username: user } }] : [{ error: { type: 101, address: '', description: 'link button not pressed' } }]];
+    if (!u.pathname.startsWith('/api/' + user + '/')) return [u.pathname.startsWith('/api/') ? 200 : 404, [{ error: { type: 1, description: 'unauthorized user' } }]];
+    const path = u.pathname.split('/').slice(3);
+    if (path.length === 1) return [200, lights];
+    if (!lights[path[1]]) return [200, [{ error: { type: 3 } }]];
+    if (r.method === 'PUT') { lights[path[1]].state.on = JSON.parse(r.body).on; return [200, [{ success: {} }]]; }
+    return [200, lights[path[1]]];
+  };
+  const w = world({ raw: {}, key: '' }); w.homes[HOME] = bridge; w.ask({ action: 'scan', network: '192.168.1' });
+  const f = w.ask({}).scan.found.find((x) => x.kind === 'hue'); assert.equal(f.id, HUE); assert.equal(f.name, 'Workshop bridge');
+  w.ask({ action: 'connect', kind: 'hue', address: HOME }); assert.match(w.ask({}).link.error, /round button/);
+  pressed = true; w.ask({ action: 'connect', kind: 'hue', address: HOME }); assert.equal(w.ask({}).link.error, null);
+  const { items } = w.ask({ action: 'list', id: HUE }); assert.equal(JSON.stringify(items), JSON.stringify([{ ch: 7, ref: '7', name: 'Shop vac', model: 'LOM001' }]));
+  w.load({ v: 1, rev: 1, plugs: [{ id: HUE, kind: 'hue', name: 'Workshop bridge', outlets: [outlet({ ref: '7' })] }] });
+  w.line('M8'); assert.equal(lights[7].state.on, true); w.line('M9'); w.wait(1500); assert.equal(lights[7].state.on, false);
+  lights[7].state.reachable = false; w.wait(16000); assert.match(w.ask({}).plugs[0].error, /can’t reach/);
+  w.homes['192.168.1.51'] = bridge; delete w.homes[HOME]; lights[7].state.reachable = true;
+  w.ask({ action: 'probe', ip: '192.168.1.51' }); w.wait(16000); assert.equal(w.ask({}).plugs[0].reachable, true, 'follows the bridge to its new address');
+});
+
+test('WeMo: found on whichever port it uses, named, switched, followed to another port', () => {
+  let port = '49154', state = '0', type = 'Socket';
+  const wemo = (u, r) => {
+    if (u.port !== port) return CLOSED;
+    if (u.pathname === '/setup.xml') return [200, `<?xml version="1.0"?><root xmlns="urn:Belkin:device-1-0"><device><deviceType>urn:Belkin:device:controllee:1</deviceType><friendlyName>Tom &amp; Vac</friendlyName><modelName>${type}</modelName><UDN>uuid:${type}-1_0-221517K0101769</UDN><macAddress>94103E2B5C1A</macAddress><binaryState>0</binaryState></device></root>`];
+    const action = /#(\w+)"$/.exec(r.headers.SOAPACTION)[1]; assert.equal(u.pathname, '/upnp/control/basicevent1');
+    if (action === 'SetBinaryState') state = /<BinaryState>(\d)</.exec(r.body)[1];
+    return [200, `<s:Envelope><s:Body><u:${action}Response xmlns:u="urn:Belkin:service:basicevent:1"><BinaryState>${state}</BinaryState></u:${action}Response></s:Body></s:Envelope>`];
+  };
+  const w = world({ raw: {}, key: '' }); w.homes[HOME] = wemo; w.ask({ action: 'scan', network: '192.168.1' });
+  const f = w.ask({}).scan.found[0].kind === 'wemo' ? w.ask({}).scan.found[0] : w.ask({}).scan.found.find((x) => x.kind === 'wemo');
+  assert.equal(JSON.stringify([f.id, f.name, f.outlets[0].ch]), '["94103e2b5c1a","Tom & Vac",1]');
+  w.load(one({ kind: 'wemo', id: f.id, ip: HOME })); w.line('M8'); assert.equal(state, '1');
+  port = '49153'; w.wait(16000); assert.equal(w.ask({}).plugs[0].reachable, true); w.line('M9'); w.wait(1500); assert.equal(state, '0');
+  state = '8|1690000000|0'; w.wait(3000); assert.equal(w.ask({}).plugs[0].outlets[0].on, true);
+  type = 'CoffeeMaker'; w.ask({ action: 'probe', ip: HOME }); assert.match(w.ask({}).probe.result.text, /no outlet/);
+});
+
+test('HomeWizard: found, switched, and its two ways of saying no', () => {
+  let on = false, api = true, lock = false;
+  const w = world({ raw: {}, key: '' });
+  w.homes[HOME] = (u, r) => {
+    if (u.port) return CLOSED;
+    if (!u.pathname.startsWith('/api')) return [404, ''];
+    if (!api) return [403, { error: { id: 202, description: 'API not enabled' } }];
+    if (u.pathname === '/api') return [200, { product_type: 'HWE-SKT', product_name: 'Energy Socket', serial: '5c2fafabcdef', firmware_version: '4.07', api_version: 'v1' }];
+    if (r.method === 'PUT') { if (lock) return [400, { error: {} }]; on = JSON.parse(r.body).power_on; return [200, { power_on: on }]; }
+    return [200, { power_on: on, switch_lock: lock, brightness: 255 }];
+  };
+  w.ask({ action: 'probe', ip: HOME }); const f = w.ask({}).scan.found[0]; assert.equal(f.kind + f.id, 'homewizard5c2fafabcdef');
+  w.load(one({ kind: 'homewizard', id: f.id, ip: HOME })); w.line('M8'); assert.equal(on, true);
+  lock = true; w.line('M9'); w.wait(5000); assert.match(w.notices[0][1], /switch lock/);
+  api = false; w.ask({ action: 'probe', ip: HOME }); assert.match(w.ask({}).probe.result.text, /Local API/);
+});
+
+test('Refoss: signed with an empty key, with or without a Meross account', () => {
+  for (const key of ['', KEY]) {
+    const w = world({ raw: {}, key }); Object.assign(w.plug, { key: '', type: 'r10', state: { 0: 0 } });
+    w.ask({ action: 'probe', ip: IP }); const f = w.ask({}).scan.found[0]; assert.equal(f.kind, 'refoss'); assert.equal(f.outlets[0].ch, 0);
+    w.load(one({ kind: 'refoss', id: UUID, ip: IP }, { ch: 0 })); w.line('M8'); assert.equal(w.plug.state[0], 1);
+  }
 });

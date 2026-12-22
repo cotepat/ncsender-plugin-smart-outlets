@@ -164,6 +164,11 @@
   #mso .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   #mso .plug { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
   #mso .plug:first-child { border-top: 0; padding-top: 0; }
+  #mso .many { max-height: 252px; overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; padding: 2px 10px 2px 2px; }
+  #mso .many button { flex: 1 1 260px; max-width: 420px; min-width: 0; text-align: left; }
+  #mso .many button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #mso .many button small { display: block; font-weight: 400; font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  #mso .many button::before { flex: none; }
   #mso .picks { display: flex; flex-wrap: wrap; gap: 8px; }
   #mso .picks button { min-height: 42px; padding: 0 14px 0 10px; display: inline-flex; align-items: center; gap: 9px; border: 1px solid var(--line); color: var(--dim); }
   #mso .picks button::before { content: ''; width: 18px; height: 18px; border-radius: 6px; border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent); }
@@ -190,9 +195,9 @@
   #mso .note.bad { background: color-mix(in srgb, var(--bad) 13%, transparent); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
   #mso .ok { color: var(--on); } #mso .err { color: var(--bad); }
 
-  /* save bar */
+  /* save bar: always as tall, so nothing moves under the mouse when its buttons come and go */
   #mso .foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 16px -24px 0; padding: 12px 24px;
-    min-height: 24px; background: var(--page); border-top: 1px solid transparent; }
+    min-height: 67px; background: var(--page); border-top: 1px solid transparent; }
   #mso .foot.dirty { border-color: var(--line); }
   #mso .foot .grow { flex: 1; }
 
@@ -212,7 +217,7 @@
   <div class="panel" id="mso-compare" hidden></div>
   <div class="panel" id="mso-panel"></div>
 </div>
-<div id="mso-setup" class="setup" hidden><section id="mso-s1"></section><section id="mso-s2"></section><section id="mso-s3"></section><p class="credit">Smart Outlets, by Kilroy</p></div>
+<div id="mso-setup" class="setup" hidden><section id="mso-s1"></section><section id="mso-s2"></section><section id="mso-sa"></section><section id="mso-sb"></section><section id="mso-s3"></section><p class="credit">Smart Outlets, by Kilroy</p></div>
 <div class="foot" id="mso-foot">
   <span class="grow" id="mso-said" role="status"></span>
   <button type="button" class="btn" id="mso-discard" hidden>Discard</button>
@@ -222,7 +227,7 @@
 
 <script>
 (function () {
-  var ID = 'com.ncsender.smart-outlets';
+  var ID = 'com.cotepat.smart-outlets';
   var root = document.getElementById('mso');
   var $ = function (id) { return document.getElementById('mso-' + id); };
   var base = '';
@@ -236,7 +241,12 @@
   var network = '', address = '', asked = false;   // the two address boxes; an address was asked about
   var seen = {}, trouble = {};      // plugs a search brought, as last merged, and why one can't be used yet
   var signing = false, lost = 0, timer = null;
-  var KIND = { shelly: 'Shelly', tasmota: 'Tasmota', meross: 'Meross', http: 'Web address' };
+  var KIND = { shelly: 'Shelly', tasmota: 'Tasmota', meross: 'Meross', refoss: 'Refoss', wemo: 'WeMo', homewizard: 'HomeWizard', hue: 'Philips Hue', ha: '', http: 'Web address' };
+  var HA_ID = '000000008123';
+  // A hub's outlets come from its own list, which can be long: only the picked ones are saved.
+  function isHub(p) { return p.kind === 'ha' || p.kind === 'hue'; }
+  function brand(p) { return p.kind === 'refoss' && /^ms/i.test(p.model) ? 'Meross' : KIND[p.kind]; }
+  var listed = {}, finds = {}, askHa = false, linking = false;
   var KILROY = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="412 120 626 626"><g fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" transform="translate(-1.5 0) scale(1.03)"><path stroke-width="15.85" d="M494 455 C494 335 585 238 704 238 C735 238 767 246 795 254 V288 H848 V340 H900 C900 376 914 414 914 455 H891 C891 423 881 387 879 364 H824 V312 H772 V273 C749 266 727 262 704 262 C598 262 517 347 517 455 Z"/><path fill="none" stroke-width="39.85" d="M345 520 H422 M574 520 H660 M748 520 H834 M984 520 H1063"/><ellipse stroke-width="16.35" cx="645" cy="420" rx="18" ry="31"/><ellipse stroke-width="16.35" cx="763" cy="420" rx="18" ry="31"/><path fill="none" stroke-width="36.35" d="M662 487 V573 C662 605 679 631 704 631 C729 631 746 605 746 573 V487"/><path stroke-width="15.85" fill-rule="evenodd" d="M419 507 C419 477 438 451 465 451 C472 451 478 453 482 455 C492 450 502 450 511 455 C518 452 525 451 531 451 C558 451 577 477 577 507 C577 538 566 562 544 562 C535 562 527 558 520 551 C514 558 506 562 498 562 C489 562 481 558 475 551 C468 558 461 562 452 562 C430 562 419 538 419 507 Z M437 507 C437 528 440 542 452 542 C462 542 466 533 466 523 V510 C466 505 470 501 475 501 C480 501 484 505 484 510 V523 C484 534 489 542 498 542 C507 542 511 534 511 523 V510 C511 505 515 501 520 501 C525 501 529 505 529 510 V523 C529 534 534 542 544 542 C556 542 559 528 559 507 C559 487 546 471 531 471 C524 471 518 473 511 477 C504 473 501 471 497 471 C492 471 488 473 482 477 C476 473 471 471 465 471 C450 471 437 487 437 507 Z"/><path stroke-width="15.85" fill-rule="evenodd" transform="translate(412 0)" d="M419 507 C419 477 438 451 465 451 C472 451 478 453 482 455 C492 450 502 450 511 455 C518 452 525 451 531 451 C558 451 577 477 577 507 C577 538 566 562 544 562 C535 562 527 558 520 551 C514 558 506 562 498 562 C489 562 481 558 475 551 C468 558 461 562 452 562 C430 562 419 538 419 507 Z M437 507 C437 528 440 542 452 542 C462 542 466 533 466 523 V510 C466 505 470 501 475 501 C480 501 484 505 484 510 V523 C484 534 489 542 498 542 C507 542 511 534 511 523 V510 C511 505 515 501 520 501 C525 501 529 505 529 510 V523 C529 534 534 542 544 542 C556 542 559 528 559 507 C559 487 546 471 531 471 C524 471 518 473 511 477 C504 473 501 471 497 471 C492 471 488 473 482 477 C476 473 471 471 465 471 C450 471 437 487 437 507 Z"/></g><g fill="var(--on)"><rect x="953" y="178" width="57" height="58"/><rect x="901" y="233" width="57" height="58"/></g></svg>';
   var PIXELS = '<svg class="pix" viewBox="895 172 121 125" aria-hidden="true"><rect x="953" y="178" width="57" height="58"/><rect x="901" y="233" width="57" height="58"/></svg>';
 
@@ -294,6 +304,7 @@
     cfg.plugs.forEach(function (p) { p.outlets.forEach(function (o) { if (o.use) out.push({ id: p.id.slice(-12) + '-' + o.ch, p: p, o: o }); }); });
     return out;
   }
+  function plugOf(id) { return cfg.plugs.filter(function (p) { return p.id === id; })[0]; }
   function picked() { var u = used(); return u.filter(function (x) { return x.id === sel; })[0] || u[0] || null; }
   function live(id) {
     var found = null;
@@ -464,10 +475,13 @@
 
   function drawTop() {
     var u = used(), dot = 'dot', say;
-    var need = st.plugs.filter(function (p) { return !p.blind && cfg.plugs.some(function (c) { return c.id === p.id && c.outlets.some(function (o) { return o.use; }); }); });
+    var need = st.plugs.filter(function (p) { return !p.blind && cfg.plugs.some(function (c) { return c.id === p.id && c.outlets.some(function (o) { return o.use && (!isHub(c) || o.ch === p.outlets[0].ch); }); }); });
     var bad = need.filter(function (p) { return p.reachable === false; }), good = need.filter(function (p) { return p.reachable; });
-    function name(p) { return (cfg.plugs.filter(function (c) { return c.id === p.id; })[0] || {}).name; }
-    if (bad.length) { dot += ' bad'; say = bad.map(name).join(', ') + ': ' + bad[0].error; }
+    function name(p) {
+      var c = plugOf(p.id) || {}, o = c.kind && isHub(c) ? c.outlets.filter(function (x) { return x.ch === p.outlets[0].ch; })[0] : null;
+      return (o || c).name;
+    }
+    if (bad.length) { dot += ' bad'; var why = {}; bad.forEach(function (p) { (why[p.error] = why[p.error] || []).push(name(p)); }); say = Object.keys(why).map(function (e) { return why[e].join(', ') + ': ' + e; }).join(' · '); }
     else if (good.length) { dot += ' ok'; say = good.length === 1 ? name(good[0]) + ' answers in ' + good[0].ms + ' ms' : (good.length === 2 ? 'Both' : 'All ' + good.length) + ' plugs answer'; }
     else say = !u.length ? 'No outlets yet' : need.length ? 'Checking the plugs…' : st.plugs.length ? 'Ready' : 'Save to start using your plugs';
     if ($('dot').className !== dot) $('dot').className = dot;
@@ -514,35 +528,80 @@
   }
   // Each step is drawn again only when it changes, so what is being typed in another one stays.
   function drawSetup() {
-    var meross = mine(), signed = st.signedIn;
+    var meross = mine(), signed = st.signedIn, n = 1;
     box($('s1'), 1, cfg.plugs.length > 0, 'Find your plugs',
-      '<p class="dim">ncSender asks every address on your network, and recognises Shelly, Tasmota and Meross plugs. Everything stays at home.</p>' +
+      '<p class="dim">ncSender asks every address on your network, and recognises Shelly, Tasmota, Meross, Refoss, WeMo, HomeWizard, Philips Hue and Home Assistant.</p>' +
       '<div class="bar"><input id="mso-net" class="mono" style="width:160px" aria-label="Start of your network’s addresses" value="' + esc(network) + '" placeholder="192.168.1"><button type="button" class="btn go" data-scan>Find my plugs</button><span id="mso-busy" hidden>' + PIXELS + '</span><div class="prog" id="mso-prog" hidden><i></i></div></div><p id="mso-scansay" role="status"></p>' +
-      '<div class="bar"><input id="mso-addr" class="mono" style="width:160px" aria-label="Address of a plug" placeholder="192.168.1.50" inputmode="decimal"><button type="button" class="btn" data-probe>Add this address</button><button type="button" class="btn" data-web>Another kind of plug</button></div><p id="mso-probesay" role="status"></p>');
+      '<div class="bar"><input id="mso-addr" class="mono" style="width:160px" aria-label="Address of a plug" placeholder="192.168.1.50" inputmode="decimal"><button type="button" class="btn" data-probe>Add this address</button></div><p id="mso-probesay" role="status"></p>' +
+      '<div class="bar"><span class="dim">Not found?</span>' + (hubOf(HA_ID) ? '' : '<button type="button" class="btn" data-ha>Use Home Assistant</button>') + '<button type="button" class="btn" data-web>Another kind of plug</button></div>');
     $('s2').hidden = !meross;
-    if (meross) box($('s2'), 2, signed, 'Sign in to Meross',
+    if (meross) box($('s2'), ++n, signed, 'Sign in to Meross',
       (signed ? '<div class="bar"><span>Signed in' + (st.account ? ' as ' + esc(st.account) : '') + '</span><button type="button" class="text" data-again>' + (root._again ? 'Cancel' : 'Sign in again') + '</button></div>' : '') +
       (!signed || root._again ? '<p class="dim">Meross plugs obey only with a key from your Meross account. Sign in once to get it; after that they are switched over your own network. Your password isn’t kept.</p>' +
       '<form class="form" id="mso-login"><label class="field">Meross email<input name="email" type="email" autocomplete="username" required></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>' +
       '<button type="submit" class="btn go">Sign in</button></form>' : '') + '<p id="mso-loginsay" role="status"></p>');
-    box($('s3'), meross ? 3 : 2, used().length > 0, 'Pick the outlets for your machine', cfg.plugs.length
+    drawHubs(function () { return ++n; });
+    var at = {};
+    root.querySelectorAll('.many').forEach(function (l) { at[l.getAttribute('data-many')] = l.scrollTop; });
+    box($('s3'), ++n, used().length > 0, 'Pick the outlets for your machine', cfg.plugs.length
       ? '<p class="dim">Only the ones you pick show up in ncSender; the rest of the house stays out of it. Reserve their plugs’ addresses in your router, so they don’t change.</p><div>' + cfg.plugs.map(plugRow).join('') + '</div>'
       : '<div class="empty"><div class="wall"><i></i>' + KILROY + '<i></i></div><p class="dim">No plugs yet. The ones you find show up here.</p></div>');
+    root.querySelectorAll('.many').forEach(function (l) { l.scrollTop = at[l.getAttribute('data-many')] || 0; });
     drawSetupLive();
   }
-  function plugRow(p, i) {
+  function hubOf(id) { return (st.hubs || []).filter(function (h) { return h.id === id; })[0]; }
+  /** Home Assistant and Hue bridges: how to connect one, or where it is connected. */
+  function drawHubs(step) {
+    var ha = hubOf(HA_ID), haPlug = plugOf(HA_ID), bridges = cfg.plugs.filter(function (p) { return p.kind === 'hue'; });
+    function on(h) { return '<div class="bar"><span>Connected to ' + esc(h.address) + '</span><button type="button" class="text" data-forget="' + h.id + '">Disconnect</button></div>'; }
+    $('sa').hidden = !(askHa || ha || haPlug);
+    if (!$('sa').hidden) box($('sa'), step(), !!ha && !ha.refused, 'Connect Home Assistant', ha && !ha.refused ? on(ha) :
+      '<p class="dim">Then ncSender can switch what Home Assistant can: Kasa, Tapo, Tuya, Zigbee, Z-Wave and more. In Home Assistant, open your profile, then Security, and create a long-lived access token.</p>' +
+      '<form class="form" data-connect="ha"><label class="field">Address<input name="address" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="homeassistant.local" value="' + esc((ha && ha.address) || (haPlug && haPlug._at) || '') + '"></label>' +
+      '<label class="field">Access token<input name="token" type="password" autocomplete="off" required></label><button type="submit" class="btn go">Connect</button></form>' +
+      '<p class="dim small">The token opens your whole Home Assistant. It stays on the computer that runs ncSender, and is sent only to this address.</p><p data-linksay="ha" role="status"></p>');
+    $('sb').hidden = !bridges.length;
+    if (bridges.length) box($('sb'), step(), bridges.every(function (p) { var h = hubOf(p.id); return h && !h.refused; }), 'Connect the Hue bridge', bridges.map(function (p) {
+      var h = hubOf(p.id);
+      return h && !h.refused ? on(h) : '<p class="dim">Press the round button on the bridge, then click Connect within 30 seconds.</p><form class="bar" data-connect="hue"><input type="hidden" name="address" value="' + esc((h && h.address) || p._at || '') + '"><button type="submit" class="btn go">Connect</button><span class="dim">' + esc(p.name) + '</span></form>';
+    }).join('') + '<p data-linksay="hue" role="status"></p>');
+  }
+  function hubPicks(p) {
+    var find = (finds[p.id] || '').toLowerCase(), all = p.outlets.filter(function (o) { return !find || (o.name + ' ' + o.ref).toLowerCase().indexOf(find) >= 0; });
+    return all.length ? all.map(function (o) {
+      return '<button type="button" role="checkbox" data-use="' + p.id + ',' + o.ch + '" aria-checked="' + o.use + '"><span>' + esc(o.name) + (p.kind === 'ha' ? '<small class="mono">' + esc(o.ref) + '</small>' : '') + '</span></button>';
+    }).join('') : '<p class="dim small">' + (find ? 'Nothing by that name' : p.kind === 'hue' ? 'This bridge has no plugs' : 'No switches, lights or fans there') + '</p>';
+  }
+  function hubRow(p) {
+    var h = hubOf(p.id), ready = h && !h.refused;
+    return '<div class="plug"><div class="who"><b>' + esc(p.name) + '</b><span class="dim small">' + esc([brand(p), p.model, h ? h.address : p._at].filter(Boolean).join(' · ')) + '</span></div>' +
+      (!ready && !p.outlets.length ? '<p class="small dim">Connect it above to pick its ' + (p.kind === 'ha' ? 'devices' : 'plugs') + '</p>' :
+        ready && !listed[p.id] && !p.outlets.length ? '<p class="small dim">' + (st.job === 'running' ? 'Its devices show up once the job is over' : 'Asking what it has…') + '</p>' :
+        (p.outlets.length > 8 ? '<input data-find="' + p.id + '" aria-label="Find a device" placeholder="Find a device" autocomplete="off" spellcheck="false" style="max-width:320px" value="' + esc(finds[p.id] || '') + '">' : '') +
+        '<div class="picks many" data-many="' + p.id + '">' + hubPicks(p) + '</div>') + '</div>';
+  }
+  function takeList(p, items) {
+    items.forEach(function (i) {
+      if (!p.outlets.some(function (o) { return o.ref === i.ref; })) p.outlets.push({ ch: i.ch, ref: i.ref, name: i.name, use: false, auto: true, on: [], off: [], delay: 0, pause: '', resume: '', end: '' });
+    });
+    p.outlets = p.outlets.filter(function (o) { return o.use || items.some(function (i) { return i.ref === o.ref; }); });
+    p.outlets.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+  }
+
+  function plugRow(p) {
+    if (isHub(p)) return hubRow(p);
     var h = p.http;
     function field(key, label, holder, wide, hint) {
-      return '<label class="field' + (wide ? ' wide' : '') + '"><span>' + label + (hint ? ' <small>' + hint + '</small>' : '') + '</span><input class="' + (key === 'name' ? '' : 'mono') + '" data-web-field="' + i + ',' + key + '" value="' + esc(key === 'name' ? p.name : h[key]) + '" placeholder="' + esc(holder) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label>';
+      return '<label class="field' + (wide ? ' wide' : '') + '"><span>' + label + (hint ? ' <small>' + hint + '</small>' : '') + '</span><input class="' + (key === 'name' ? '' : 'mono') + '" data-web-field="' + p.id + ',' + key + '" value="' + esc(key === 'name' ? p.name : h[key]) + '" placeholder="' + esc(holder) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label>';
     }
-    return '<div class="plug"><div class="who"><b>' + esc(p.name) + '</b><span class="dim small">' + esc([KIND[p.kind], p.model, p.ip].filter(Boolean).join(' · ')) + '</span></div>' +
+    return '<div class="plug"><div class="who"><b>' + esc(p.name) + '</b><span class="dim small">' + esc([brand(p), p.model, p.ip].filter(Boolean).join(' · ')) + '</span></div>' +
       (trouble[p.id] && !p.outlets.length ? '<p class="small ' + (trouble[p.id].code === 'key' ? 'dim' : 'err') + '">' + esc(trouble[p.id].text) + '</p>' : '') +
-      '<div class="picks">' + p.outlets.map(function (o, j) {
-        return '<button type="button" role="checkbox" data-use="' + i + ',' + j + '" aria-checked="' + o.use + '">' + esc(o.name) + '</button>';
+      '<div class="picks">' + p.outlets.map(function (o) {
+        return '<button type="button" role="checkbox" data-use="' + p.id + ',' + o.ch + '" aria-checked="' + o.use + '">' + esc(o.name) + '</button>';
       }).join('') + '</div>' +
       (h && p.outlets[0].use ? '<div class="web">' + field('name', 'Name', 'Dust collector', true) + field('on', 'Address that switches it on', 'http://192.168.1.50/on') + field('off', 'Address that switches it off', 'http://192.168.1.50/off') +
         field('state', 'Address that says its state', 'http://192.168.1.50/state', false, 'optional') + field('match', 'It is on when the answer contains', '"state":"ON"') +
-        '<div class="row wide"><span>Switch it with</span><div class="seg" role="radiogroup" aria-label="Method">' + [[false, 'GET'], [true, 'POST']].map(function (m) { return '<button type="button" role="radio" data-post="' + i + ',' + m[0] + '" aria-checked="' + (h.post === m[0]) + '">' + m[1] + '</button>'; }).join('') + '</div></div></div>' : '') + '</div>';
+        '<div class="row wide"><span>Switch it with</span><div class="seg" role="radiogroup" aria-label="Method">' + [[false, 'GET'], [true, 'POST']].map(function (m) { return '<button type="button" role="radio" data-post="' + p.id + ',' + m[0] + '" aria-checked="' + (h.post === m[0]) + '">' + m[1] + '</button>'; }).join('') + '</div></div></div>' : '') + '</div>';
   }
 
   function drawSetupLive() {
@@ -553,6 +612,13 @@
       $('loginsay').hidden = !$('loginsay').textContent;
       if ((b = root.querySelector('#mso-login button'))) b.disabled = l.busy;
     }
+    root.querySelectorAll('[data-linksay]').forEach(function (el) {
+      var mineToo = st.link && st.link.kind === el.getAttribute('data-linksay');
+      el.className = mineToo && st.link.error ? 'err' : 'dim';
+      text(el, !mineToo ? '' : st.link.busy ? 'Connecting…' : st.link.error || '');
+      el.hidden = !el.textContent;
+    });
+    root.querySelectorAll('[data-connect] button').forEach(function (b) { b.disabled = !!(st.link && st.link.busy); });
     if ($('prog')) {
       $('prog').hidden = $('busy').hidden = !s.running;
       $('prog').firstChild.style.width = Math.round(s.done / 2.54) + '%';
@@ -578,6 +644,17 @@
       seen[f.id] = mark; hit = true;
       trouble[f.id] = f.problem;
       var p = cfg.plugs.filter(function (x) { return x.id === f.id; })[0];
+      if (isHub(f)) {
+        if (!p) cfg.plugs.push(p = { id: f.id, kind: f.kind, name: f.name, model: f.model, ip: '', outlets: [] });
+        Object.defineProperty(p, '_at', { value: f.ip, writable: true, configurable: true });
+        if (f.rev && listed[f.id] !== f.rev) ask({ action: 'list', id: f.id }).then(function (r) {
+          var now = plugOf(f.id);
+          if (!now || !r.items) return;
+          listed[f.id] = f.rev;
+          takeList(now, r.items); icons(); if (view === 'setup') drawSetup();
+        }).catch(function () { delete seen[f.id]; });
+        return;
+      }
       if (!p) cfg.plugs.push(p = { id: f.id, kind: f.kind, name: f.name, model: f.model, ip: f.ip, outlets: [] });
       p.ip = f.ip;
       if (f.gen) p.gen = f.gen;
@@ -586,6 +663,8 @@
     });
     if (signing && !st.login.busy) { if (!st.login.error) root._again = false; hit = true; }
     signing = st.login.busy;
+    if (linking && !(st.link && st.link.busy)) { hit = true; if (!st.link.error) { askHa = false; seen = {}; } }
+    linking = !!(st.link && st.link.busy);
     if (hit) { icons(); drawSetup(); dirty(); }
   }
   function addWeb() {
@@ -594,7 +673,7 @@
     cfg.plugs.push({ id: id, kind: 'http', name: 'My plug', model: '', ip: '', http: { on: '', off: '', state: '', match: '', post: false },
       outlets: [{ ch: 1, name: 'My plug', use: true, auto: true, on: [], off: [], delay: 0, pause: '', resume: '', end: '' }] });
     icons(); drawSetup(); dirty();
-    var el = root.querySelector('[data-web-field="' + (cfg.plugs.length - 1) + ',name"]');
+    var el = root.querySelector('[data-web-field="' + id + ',name"]');
     el.focus(); el.select();
   }
   /** The first thing wrong with a web address, or ''. The same rule as in commands.js. */
@@ -615,7 +694,12 @@
   /* ---------- saving ---------- */
 
   /** What a Save keeps: only the plugs with an outlet picked. */
-  function snapshot() { return JSON.stringify(cfg.plugs.filter(function (p) { return p.outlets.some(function (o) { return o.use; }); })); }
+  function snapshot() {
+    return JSON.stringify(cfg.plugs.filter(function (p) { return p.outlets.some(function (o) { return o.use; }); }).map(function (p) {
+      if (!isHub(p)) return p;
+      return { id: p.id, kind: p.kind, name: p.name, model: p.model, ip: p.ip, outlets: p.outlets.filter(function (o) { return o.use; }) };
+    }));
+  }
   function dirty() {
     var d = snapshot() !== saved;
     $('foot').classList.toggle('dirty', d);
@@ -643,12 +727,13 @@
   /* ---------- what is clicked ---------- */
 
   function go(v) {
+    if (view !== v && root.parentElement) root.parentElement.scrollTop = 0;
     view = v;
     $('main').hidden = v !== 'main';
     $('setup').hidden = v !== 'setup';
     $('nav').hidden = v === 'setup' && !used().length;
     text($('nav'), v === 'main' ? 'Plugs' : 'Back to outlets');
-    if (v === 'main') { drawCards(); drawPanel(); } else drawSetup();
+    if (v === 'main') { drawCards(); drawPanel(); } else { drawSetup(); if (st.hubs && st.hubs.length) ask({ action: 'hubs' }).then(function () { poll(400); }); }
     drawTop();
   }
   function edited(redraw) { if (redraw) drawPanel(); else drawRules(); drawCards(); dirty(); }
@@ -671,7 +756,7 @@
     var a = function (n) { return t.getAttribute('data-' + n); }, x = picked();
     if (t.id === 'mso-nav') go(view === 'main' ? 'setup' : 'main');
     else if (t.id === 'mso-save') { var pending = root.querySelector('[data-add]:focus'); if (!pending || addCode(pending)) save(); }
-    else if (t.id === 'mso-discard') { cfg.plugs = JSON.parse(saved); seen = {}; $('s3')._html = null; tell(''); dirty(); go(used().length ? view : 'setup'); takeFound(); }
+    else if (t.id === 'mso-discard') { cfg.plugs = JSON.parse(saved); seen = {}; listed = {}; $('s3')._html = null; tell(''); dirty(); go(used().length ? view : 'setup'); takeFound(); }
     else if (a('flip')) {
       var l = live(a('flip')), on = (l.o.want !== null ? l.o.want : l.o.on) !== true;
       l.o.want = on; drawLive();
@@ -698,13 +783,33 @@
     }
     else if (t.hasAttribute('data-again')) { root._again = !root._again; drawSetup(); }
     else if (a('use')) {
-      var ij = a('use').split(','), o = cfg.plugs[ij[0]].outlets[ij[1]];
-      o.use = !o.use; dirty(); drawSetup(); $('nav').hidden = !used().length; focus('[data-use="' + a('use') + '"]');
+      var ij = a('use').split(','), o = plugOf(ij[0]).outlets.filter(function (q) { return String(q.ch) === ij[1]; })[0];
+      o.use = !o.use; dirty();
+      // A long list stays where it is: only this button changes.
+      if (isHub(plugOf(ij[0]))) {
+        t.setAttribute('aria-checked', o.use);
+        $('s3')._html = null;
+        var done = used().length > 0;
+        $('s3').classList.toggle('done', done);
+        text($('s3').querySelector('.num'), done ? '✓' : String(1 + root.querySelectorAll('#mso-setup > section:not([hidden])').length - 1));
+        $('nav').hidden = !done; drawTop();
+        return;
+      }
+      drawSetup(); $('nav').hidden = !used().length; focus('[data-use="' + a('use') + '"]');
     }
     else if (t.hasAttribute('data-scan')) ask({ action: 'scan', network: $('net').value }).then(function () { poll(100); });
     else if (t.hasAttribute('data-probe')) { asked = true; ask({ action: 'probe', ip: $('addr').value }).then(take).then(function () { poll(150); }); }
     else if (t.hasAttribute('data-web')) addWeb();
-    else if (a('post')) { var iv = a('post').split(','); cfg.plugs[iv[0]].http.post = iv[1] === 'true'; drawSetup(); dirty(); focus('[data-post="' + a('post') + '"]'); }
+    else if (t.hasAttribute('data-ha')) { askHa = true; drawSetup(); focus('[data-connect="ha"] [name="address"]'); $('sa').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    else if (a('forget')) {
+      var gone = a('forget');
+      askHa = gone === HA_ID;
+      delete listed[gone]; delete seen[gone];
+      var left = plugOf(gone);
+      if (left) left.outlets = left.outlets.filter(function (o) { return o.use; });
+      ask({ action: 'forget', id: gone }).then(take).then(drawSetup);
+    }
+    else if (a('post')) { var iv = a('post').split(','); plugOf(iv[0]).http.post = iv[1] === 'true'; drawSetup(); dirty(); focus('[data-post="' + a('post') + '"]'); }
   });
   function focus(q) { var el = root.querySelector(q); if (el) el.focus({ preventScroll: true }); }
 
@@ -712,8 +817,14 @@
     var t = e.target;
     if (t.id === 'mso-name') { picked().o.name = t.value || 'Outlet ' + picked().o.ch; drawCards(); dirty(); }
     else if (t.id === 'mso-net') network = t.value;
+    else if (t.hasAttribute('data-find')) {
+      var hub = t.getAttribute('data-find');
+      finds[hub] = t.value.trim();
+      root.querySelector('[data-many="' + hub + '"]').innerHTML = hubPicks(plugOf(hub));
+      $('s3')._html = null;
+    }
     else if (t.hasAttribute('data-web-field')) {
-      var at = t.getAttribute('data-web-field').split(','), w = cfg.plugs[at[0]];
+      var at = t.getAttribute('data-web-field').split(','), w = plugOf(at[0]);
       if (at[1] === 'name') { w.name = w.outlets[0].name = t.value.trim() || 'My plug'; w.outlets[0].icon = guess(w.name); } else w.http[at[1]] = t.value.trim();
       dirty();
     }
@@ -732,7 +843,15 @@
   });
   root.addEventListener('submit', function (e) {
     e.preventDefault();
-    var f = e.target, req = { action: 'login', email: f.email.value, password: f.password.value };
+    var f = e.target, kind = f.getAttribute('data-connect');
+    if (kind) {
+      var link = { action: 'connect', kind: kind, address: f.address.value, token: f.token ? f.token.value : '' };
+      if (f.token) f.token.value = '';
+      linking = true;
+      ask(link).then(function (s) { st = s; drawSetupLive(); poll(300); }).catch(function (x) { linking = false; text(root.querySelector('[data-linksay="' + kind + '"]'), 'Couldn’t connect: ' + x.message); });
+      return;
+    }
+    var req = { action: 'login', email: f.email.value, password: f.password.value };
     f.password.value = '';
     ask(req).then(take).then(function () { poll(300); }).catch(function (x) { $('loginsay').hidden = false; $('loginsay').className = 'err'; text($('loginsay'), 'Couldn’t sign in: ' + x.message); });
   });
@@ -749,7 +868,7 @@
     timer = setTimeout(function () {
       if (!root.isConnected) return;
       ask({}).then(take).catch(function () { if (++lost > 4) { $('dot').className = 'dot bad'; text($('link'), 'The plugin isn’t running. Turn it off and on in Settings → Plugins'); } })
-        .then(function () { if (root.isConnected) poll(st && (st.scan.running || st.login.busy || st.probe.busy) ? 400 : 1000); });
+        .then(function () { if (root.isConnected) poll(st && (st.scan.running || st.login.busy || st.probe.busy || (st.link && st.link.busy)) ? 400 : 1000); });
     }, ms);
   }
 
